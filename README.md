@@ -4,7 +4,7 @@ AI lead generation and sales automation: company profile, lead briefs, discovery
 
 Nothing is sent until you click **Create and Start Campaign**.
 
-> **Hosting note:** the full app needs a Node host, a SQLite file and a background worker, so it cannot run on Cloudflare Pages. Only the static marketing site and docs are hosted there (https://leadsgod.pages.dev). To use LeadGod, run it locally or with Docker (see Quick start).
+> **Hosting note:** the full app needs a Node host, a SQLite file and a background worker, so it cannot run on Cloudflare Pages. The static marketing site and docs are on Cloudflare Pages (https://leadsgod.pages.dev). The app runs on an Oracle Cloud VM at https://leadsgod.online (see [docs/DEPLOY-ORACLE.md](docs/DEPLOY-ORACLE.md)). You can also run it locally or with Docker (see Quick start).
 
 ## The agent pipeline (URL first, no questions)
 
