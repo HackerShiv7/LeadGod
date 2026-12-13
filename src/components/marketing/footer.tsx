@@ -4,7 +4,7 @@ import { Logo } from "./nav";
 
 const cols = [
   ["Product", [["Discovery", "#features"], ["Signals", "#features"], ["Outreach", "#features"], ["Autopilot", "#autopilot"], ["Analytics", "#analytics"]]],
-  ["Resources", [["Documentation", "/docs"], ["How it works", "#how"], ["Pricing", "#pricing"], ["FAQ", "#faq"]]],
+  ["Resources", [["How it works", "#how"], ["Pricing", "#pricing"], ["FAQ", "#faq"]]],
   ["Account", [["Sign in", LINK_SIGN_IN], ["Get started", LINK_SIGN_UP]]],
 ] as const;
 

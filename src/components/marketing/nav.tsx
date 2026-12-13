@@ -22,7 +22,6 @@ const links = [
   ["How it works", "/#how"],
   ["Features", "/#features"],
   ["Pricing", "/#pricing"],
-  ["Documentation", "/docs"],
 ] as const;
 
 export function Nav({ name }: { name: string }) {

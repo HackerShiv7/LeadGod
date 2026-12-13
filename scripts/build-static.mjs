@@ -1,4 +1,4 @@
-// Builds a static export of the public pages only (marketing site, docs)
+// Builds a static export of the public pages only (marketing site)
 // into ./out. Works on a throwaway copy (.static-build) so the real app is never touched.
 // Usage: node scripts/build-static.mjs
 import { cpSync, rmSync, mkdirSync, writeFileSync, symlinkSync, existsSync, readdirSync } from "node:fs";
@@ -23,7 +23,7 @@ for (const p of ["(app)", "(auth)", "api", "u", "(marketing)/start"]) rmSync(joi
 writeFileSync(join(app, "sitemap.ts"), `import type { MetadataRoute } from "next";
 export const dynamic = "force-static";
 export default function sitemap(): MetadataRoute.Sitemap {
-  return ["", "/docs"].map((p) => ({ url: "${site}" + p, priority: p === "" ? 1 : 0.6 }));
+  return [""].map((p) => ({ url: "${site}" + p, priority: p === "" ? 1 : 0.6 }));
 }
 `);
 writeFileSync(join(app, "robots.ts"), `import type { MetadataRoute } from "next";
