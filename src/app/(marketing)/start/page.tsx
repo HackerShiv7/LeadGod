@@ -77,7 +77,7 @@ export default async function Start({ searchParams }: { searchParams: Promise<{ 
         ))}
       </ol>
 
-      <div className="mt-10 rounded-2xl bg-ink p-6 text-paper sm:flex sm:items-center sm:justify-between sm:gap-6">
+      <div className="band mt-10 rounded-2xl bg-ink p-6 text-paper sm:flex sm:items-center sm:justify-between sm:gap-6">
         <div><div className="text-lg font-semibold">Run every step automatically</div><p className="mt-1 text-sm text-paper/65">No account needed. You only sign in when you want to send. Drafts only: nothing is sent until you click “Create and Start Campaign”.</p></div>
         <form method="post" action="/api/start"><input type="hidden" name="site" value={s.domain} /><button className="mt-4 inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-paper px-6 font-medium text-ink transition active:scale-[.97] hover:bg-brand-100 sm:mt-0">Run all steps <ArrowRight className="h-4 w-4" /></button></form>
       </div>

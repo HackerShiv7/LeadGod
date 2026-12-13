@@ -1,17 +1,19 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { STATIC_SITE, startHref } from "@/lib/site-links";
+import { Magnetic } from "./magnetic";
 
-export function HeroForm() {
+export function HeroForm({ dark = false }: { dark?: boolean }) {
   const [site, setSite] = useState("");
+  const [busy, setBusy] = useState(false);
   const router = useRouter();
   return (
     <form
       // Live app: a plain form POST that starts all steps without an account. Static build: just point to the app page.
-      {...(STATIC_SITE ? { onSubmit: (e: React.FormEvent) => { e.preventDefault(); router.push(startHref(site.trim())); } } : { method: "post", action: "/api/start" })}
-      className="mx-auto flex w-full max-w-xl flex-col gap-2 rounded-2xl border border-ink/10 bg-white/80 p-2 shadow-soft backdrop-blur sm:flex-row"
+      {...(STATIC_SITE ? { onSubmit: (e: React.FormEvent) => { e.preventDefault(); setBusy(true); router.push(startHref(site.trim())); } } : { method: "post", action: "/api/start", onSubmit: () => setBusy(true) })}
+      className={dark ? "mx-auto flex w-full max-w-xl flex-col gap-2 rounded-2xl border border-fg/15 bg-fg/[.07] p-2 shadow-[0_20px_60px_-20px_rgba(200,255,61,.25)] backdrop-blur sm:flex-row" : "mx-auto flex w-full max-w-xl flex-col gap-2 rounded-2xl border border-ink/10 bg-white/80 p-2 shadow-soft backdrop-blur sm:flex-row"}
     >
       <label className="sr-only" htmlFor="hero-site">Your website</label>
       <input
@@ -22,12 +24,14 @@ export function HeroForm() {
         inputMode="url"
         autoComplete="url"
         placeholder="yourcompany.com"
-        className="h-12 flex-1 rounded-xl bg-transparent px-4 text-base text-ink placeholder:text-ink-4 focus:outline-none"
+        className={dark ? "h-12 flex-1 rounded-xl bg-transparent px-4 text-base text-fg placeholder:text-fg/40 focus:outline-none" : "h-12 flex-1 rounded-xl bg-transparent px-4 text-base text-ink placeholder:text-ink-4 focus:outline-none"}
       />
-      <button className="group inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-ink px-6 text-[15px] font-medium text-paper transition active:scale-[.97] hover:bg-brand">
-        Find My Leads
-        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+      <Magnetic className="block sm:inline-block">
+      <button className={dark ? "btn-fx btn-pulse group inline-flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-pop px-6 text-[15px] font-semibold text-pop-fg transition active:scale-[.97] hover:opacity-90" : "group inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-ink px-6 text-[15px] font-medium text-paper transition active:scale-[.97] hover:bg-brand"}>
+        {busy ? "Starting…" : "Find My Leads"}
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowRight className="btn-arrow h-4 w-4" />}
       </button>
+      </Magnetic>
     </form>
   );
 }

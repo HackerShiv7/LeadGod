@@ -3,6 +3,11 @@ import Link from "next/link";
 import { ArrowRight, Check, Compass, Database, Gauge, Globe2, Lock, Mail, Search, Target, Telescope, MapPinned, PenLine, Radar, ShieldCheck, Sparkles, Users, Workflow } from "lucide-react";
 import { HeroForm } from "@/components/marketing/hero-form";
 import { Reveal } from "@/components/marketing/reveal";
+import { Hero3D } from "@/components/marketing/hero-3d";
+import { TiltCard } from "@/components/marketing/tilt-card";
+import { AgentsRing } from "@/components/marketing/agents-ring";
+import { Magnetic } from "@/components/marketing/magnetic";
+import { ParticleField } from "@/components/marketing/particle-field";
 import { AnalyticsPanel, AutopilotPanel, DashboardPreview, EmailPanel, EnrichPanel, ReplyPanel, SignalPanel } from "@/components/marketing/mockups";
 
 const Serif = ({ children }: { children: React.ReactNode }) => <em className="font-serif font-normal italic text-brand">{children}</em>;
@@ -15,7 +20,7 @@ const Eyebrow = ({ children }: { children: React.ReactNode }) => (
 
 function Feature({ id, eyebrow, title, body, points, visual, flip, dark }: { id?: string; eyebrow: string; title: React.ReactNode; body: string; points: string[]; visual: React.ReactNode; flip?: boolean; dark?: boolean }) {
   return (
-    <section id={id} className={dark ? "bg-ink py-24 text-paper" : "py-24"}>
+    <section id={id} className={dark ? "band bg-ink py-24 text-paper" : "py-24"}>
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 lg:grid-cols-2 lg:gap-20">
         <Reveal className={`min-w-0 ${flip ? "lg:order-2" : ""}`}>
           <div className={`mb-4 text-xs font-semibold uppercase tracking-[.14em] ${dark ? "text-brand-400" : "text-brand"}`}>{eyebrow}</div>
@@ -63,27 +68,27 @@ const faqs = [
 export default function Home() {
   return (
     <>
-      {/* 1. Hero */}
-      <section className="grain relative overflow-hidden">
-        <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(91,71,245,.18),transparent)]" />
-        <div className="relative mx-auto max-w-6xl px-5 pb-8 pt-16 text-center sm:pt-24">
-          <div className="animate-rise"><Eyebrow>Human-approved. Local-first. Open to any mailbox.</Eyebrow></div>
-          <h1 className="animate-rise mx-auto max-w-4xl text-[2.6rem] font-semibold leading-[1.02] tracking-tight [animation-delay:80ms] sm:text-7xl">
-            Your AI Sales Team.<br /><Serif>Finding Customers 24/7.</Serif>
+      <ParticleField />
+      {/* 1. Hero: cinematic dark, 3D scene */}
+      <section className="aurora relative overflow-hidden text-fg">
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-page" />
+        <div className="relative mx-auto max-w-6xl px-5 pt-16 text-center sm:pt-16">
+          <div className="animate-rise inline-flex items-center gap-2 rounded-full border border-fg/15 bg-fg/[.06] px-3 py-1 text-xs font-medium text-fg/75"><span className="h-1.5 w-1.5 rounded-full bg-pop" />Human-approved. Local-first. Open to any mailbox.</div>
+          <h1 className="animate-rise mx-auto mt-6 max-w-5xl text-[2.7rem] font-semibold leading-[.98] tracking-tight [animation-delay:80ms] sm:text-7xl lg:text-8xl">
+            Your AI sales team.<br /><span className="bg-gradient-to-r from-pop via-fg to-brand-400 bg-clip-text font-serif font-normal italic text-transparent">Finding customers 24/7.</span>
           </h1>
-          <p className="animate-rise mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-ink-3 [animation-delay:160ms] sm:text-xl">
-            Discover the right companies, find decision-makers, write personalised outreach, and manage conversations automatically.
+          <p className="animate-rise mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-fg/65 [animation-delay:160ms] sm:text-xl">
+            Paste your website. Seven agents research your market, find companies and decision-makers, and write the emails. You approve every one.
           </p>
-          <div className="animate-rise mt-9 [animation-delay:240ms]"><HeroForm /></div>
-          <div className="animate-rise mt-4 flex items-center justify-center gap-5 text-sm text-ink-3 [animation-delay:300ms]">
-            <Link href="#how" className="inline-flex items-center gap-1 font-medium text-ink hover:text-brand">See How It Works <ArrowRight className="h-3.5 w-3.5" /></Link>
-            <span className="hidden sm:inline">No credit card · runs on your computer</span>
+          <div className="animate-rise mt-9 [animation-delay:240ms]"><HeroForm dark /></div>
+          <div className="animate-rise mt-4 flex items-center justify-center gap-5 text-sm text-fg/55 [animation-delay:300ms]">
+            <Link href="#how" className="inline-flex items-center gap-1 font-medium text-fg hover:text-pop">See how it works <ArrowRight className="h-3.5 w-3.5" /></Link>
+            <span className="hidden sm:inline">No credit card · no account until you send</span>
           </div>
         </div>
-        {/* 2. Product preview */}
-        <div id="product" className="relative mx-auto max-w-5xl px-5 pb-24 pt-12">
-          <Reveal><DashboardPreview className="animate-float [animation-duration:9s]" /></Reveal>
-          <p className="mt-4 text-center text-xs text-ink-4">Illustrative preview with sample data. Your workspace shows only data from your own runs.</p>
+        <div id="product" className="relative mx-auto mt-10 max-w-6xl px-5 pb-36 sm:mt-14">
+          <Hero3D />
+          <p className="-mt-6 text-center text-xs text-fg/60">Illustration with sample data. Your workspace shows only data from your own runs.</p>
         </div>
       </section>
 
@@ -96,17 +101,18 @@ export default function Home() {
       </section>
 
       {/* Agent pipeline */}
-      <section id="pipeline" className="scroll-mt-28 bg-ink py-24 text-paper">
+      <section id="pipeline" className="band scroll-mt-28 bg-[#05040A] py-24 text-paper">
         <div className="mx-auto max-w-6xl px-5">
           <Reveal className="mx-auto max-w-3xl text-center">
             <div className="mb-4 text-xs font-semibold uppercase tracking-[.14em] text-brand-400">The pipeline</div>
             <h2 className="text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">Paste your URL. <span className="font-serif font-normal italic text-brand-400">Everything else runs itself.</span></h2>
             <p className="mx-auto mt-5 max-w-xl text-lg text-paper/65">Research your company, explore competitors, define campaigns, find customers and decision makers, write emails and book demos. No questions asked.</p>
           </Reveal>
-          <ol className="relative mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <AgentsRing agents={agents.map(({ n, t, d, out }) => ({ n, t, d, out }))} />
+          <ol className="grid-fallback relative mt-14 grid gap-4 md:grid-cols-2 lg:hidden">
             {agents.map((a, n) => (
               <Reveal key={a.n} delay={n * 60}>
-                <li className="relative h-full list-none rounded-2xl border border-paper/10 bg-paper/[.04] p-6">
+                <TiltCard className="h-full rounded-2xl"><li className="relative h-full list-none rounded-2xl border border-paper/10 bg-paper/[.04] p-6">
                   <div className="mb-5 flex items-center justify-between">
                     <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand/20 text-brand-400"><a.i className="h-5 w-5" /></span>
                     <span className="font-serif text-3xl italic text-paper/30">{n + 1}</span>
@@ -115,12 +121,12 @@ export default function Home() {
                   <h3 className="mt-1 text-lg font-semibold">{a.t}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-paper/65">{a.d}</p>
                   <div className="mt-5 rounded-lg border border-paper/10 bg-ink/60 px-3 py-2 text-xs text-paper/80"><span className="mr-2 rounded bg-paper/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-paper/60">Sample</span>{a.out}</div>
-                </li>
+                </li></TiltCard>
               </Reveal>
             ))}
           </ol>
           <p className="mt-8 text-center text-sm text-paper/55">You approve before anything is sent. Every step shows where its data came from: AI, public web, or a labeled template.</p>
-          <div className="mt-8 text-center"><Link href={LINK_START} className="inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-6 font-medium text-ink transition active:scale-[.97] hover:bg-brand-100">Analyze my website <ArrowRight className="h-4 w-4" /></Link></div>
+          <div className="mt-8 text-center"><Magnetic><Link href={LINK_START} className="btn-fx inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-6 font-medium text-ink transition active:scale-[.97] hover:bg-brand-100">Analyze my website <ArrowRight className="btn-arrow h-4 w-4" /></Link></Magnetic></div>
         </div>
       </section>
 
@@ -252,17 +258,17 @@ export default function Home() {
             <h2 className="text-4xl font-semibold tracking-tight sm:text-5xl">Start free. <Serif>Own your data.</Serif></h2>
           </Reveal>
           <div className="mt-12 grid gap-4 md:grid-cols-2">
-            <Reveal><div className="h-full rounded-2xl border border-ink bg-ink p-8 text-paper shadow-lift">
+            <Reveal><div className="band h-full rounded-2xl border border-ink bg-ink p-8 text-paper shadow-lift">
               <div className="text-sm font-medium text-brand-400">Self-hosted</div>
               <div className="mt-2 flex items-baseline gap-1"><span className="text-5xl font-semibold tracking-tight">$0</span><span className="text-paper/60">forever</span></div>
               <ul className="mt-6 space-y-3 text-sm">{["Unlimited companies and briefs", "Runs on your computer with Docker or Node", "Bring your own API keys and mailboxes", "Full source access"].map((x) => <li key={x} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 text-brand-400" />{x}</li>)}</ul>
-              <Link href={LINK_SIGN_UP} className="mt-8 flex h-12 items-center justify-center rounded-xl bg-paper font-medium text-ink transition hover:bg-white active:scale-[.98]">Get started free</Link>
+              <Link href={LINK_SIGN_UP} className="btn-fx mt-8 flex h-12 items-center justify-center rounded-xl bg-paper font-medium text-ink transition hover:bg-white active:scale-[.98]">Get started free</Link>
             </div></Reveal>
             <Reveal delay={100}><div className="h-full rounded-2xl border border-ink/10 bg-white p-8">
               <div className="text-sm font-medium text-brand">Hosted cloud</div>
               <div className="mt-2 flex items-baseline gap-1"><span className="font-serif text-5xl italic">Soon</span></div>
               <ul className="mt-6 space-y-3 text-sm text-ink-2">{["Managed Postgres, workers and backups", "Team seats and shared workspaces", "Priority email deliverability guidance", "Pricing announced at launch"].map((x) => <li key={x} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 text-brand" />{x}</li>)}</ul>
-              <Link href={LINK_SIGN_UP} className="mt-8 flex h-12 items-center justify-center rounded-xl border border-ink/15 font-medium transition hover:border-brand hover:text-brand">Start self-hosted today</Link>
+              <Link href={LINK_SIGN_UP} className="btn-fx mt-8 flex h-12 items-center justify-center rounded-xl border border-ink/15 font-medium transition hover:border-brand hover:text-brand">Start self-hosted today</Link>
             </div></Reveal>
           </div>
         </div>
@@ -286,11 +292,11 @@ export default function Home() {
       {/* 14. Final CTA */}
       <section className="px-5 pb-24">
         <Reveal>
-          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-ink px-6 py-20 text-center text-paper">
+          <div className="band relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-ink px-6 py-20 text-center text-paper">
             <div aria-hidden className="absolute left-1/2 top-0 h-72 w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(139,123,255,.45),transparent)]" />
             <h2 className="relative mx-auto max-w-3xl text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">Hire your AI sales team <span className="font-serif font-normal italic text-brand-400">today.</span></h2>
             <p className="relative mx-auto mt-5 max-w-xl text-lg text-paper/65">Set up in minutes. You approve every email.</p>
-            <Link href={LINK_SIGN_UP} className="relative mt-9 inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-7 font-medium text-ink transition hover:bg-white active:scale-[.97]">Find My Leads <ArrowRight className="h-4 w-4" /></Link>
+            <Magnetic className="relative mt-9 inline-block"><Link href={LINK_SIGN_UP} className="btn-fx btn-pulse inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-7 font-medium text-ink transition hover:bg-white active:scale-[.97]">Find My Leads <ArrowRight className="btn-arrow h-4 w-4" /></Link></Magnetic>
           </div>
         </Reveal>
       </section>
