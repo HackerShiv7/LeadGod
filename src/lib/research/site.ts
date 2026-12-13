@@ -145,3 +145,9 @@ export async function readSite(input: string): Promise<SiteRead> {
     emails: [...new Set(all.flatMap((x) => x.emails))].slice(0, 5), phones: [...new Set(all.flatMap((x) => x.phones))].slice(0, 3), socials: [...new Set(all.flatMap((x) => x.socials))].slice(0, 6),
   };
 }
+
+/** For a visitor with no website: the text they typed stands in for the site. Nothing is fetched. */
+export function siteFromBrief(name: string, brief: string): SiteRead {
+  const text = brief.trim().slice(0, 4000);
+  return { website: "", domain: name, ok: text.length > 0, note: text ? undefined : "No description was given.", name, title: name, description: text.slice(0, 300), headings: [], text, pages: [], keywords: [], emails: [], phones: [], socials: [], location: null };
+}

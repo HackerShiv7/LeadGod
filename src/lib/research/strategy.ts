@@ -4,7 +4,7 @@ import type { SiteRead } from "./site";
 
 // ───────── market research ─────────
 
-export type Research = { description: string; productsServices: string; painPoints: string; usps: string; competitors: string; industriesMentioned: string[]; by: "ai" | "heuristic" };
+export type Research = { description: string; productsServices: string; painPoints: string; usps: string; competitors: string; industriesMentioned: string[]; keywords: string[]; by: "ai" | "heuristic" };
 
 const INDUSTRIES: [string, RegExp][] = [
   ["dental clinic", /dent(al|ist)/gi], ["restaurant", /restaurant|café|cafe\b|catering/gi], ["law firm", /law firm|attorney|legal services/gi],
@@ -20,6 +20,7 @@ export const industriesIn = (text: string) =>
 const researchSchema = z.object({
   description: z.string().max(500), productsServices: z.string().max(400), painPoints: z.string().max(500), usps: z.string().max(400),
   competitors: z.string().max(300), industriesMentioned: z.array(z.string()).max(5),
+  keywords: z.array(z.string().max(40)).max(12),
 });
 
 /** Without a meta description: the first real sentence of the page text (not a nav heading like "Contact Us"). */
@@ -35,7 +36,7 @@ export async function researchMarket(site: SiteRead): Promise<Research> {
     try {
       const { data } = await generateJson({
         name: "market_research", schema: researchSchema, temperature: 0.2,
-        system: "You are a B2B market research analyst. From the company's own website text, summarise what it sells, the customer pain points it addresses, what differentiates it, and the market it sits in. Use only what the text supports. Name competitors only if the text mentions them; otherwise return an empty string. Plain text, no markdown.",
+        system: "You are a B2B market research analyst. From the company's own website text, summarise what it sells, the customer pain points it addresses, what differentiates it, and the market it sits in. Use only what the text supports. Name competitors only if the text mentions them; otherwise return an empty string. Also extract 6 to 12 short keywords or phrases (products, services, topics a buyer would search for) taken from the text. Plain text, no markdown.",
         user: `Website ${site.domain}\nTitle: ${site.title}\nMeta: ${site.description}\nKeywords: ${site.keywords.join(", ")}\n${untrusted("website", site.text, 7000)}`,
       });
       return { ...data, by: "ai" };
@@ -44,21 +45,22 @@ export async function researchMarket(site: SiteRead): Promise<Research> {
   return {
     description: site.description || firstSentence(site),
     productsServices: site.headings.filter((h) => !/^(home|contact|about|menu)/i.test(h)).slice(0, 4).join("; "),
-    painPoints: "", usps: "", competitors: "", industriesMentioned: industriesIn(site.text), by: "heuristic",
+    painPoints: "", usps: "", competitors: "", industriesMentioned: industriesIn(site.text), keywords: site.keywords, by: "heuristic",
   };
 }
 
 // ───────── campaign segments, ICP, competitors ─────────
 
-export type Segment = { name: string; industry: string; rationale: string; keywords: string[] };
-export type Strategy = { segments: Segment[]; icp: string; titles: string[]; exclusions: string[]; competitors: string[]; by: "ai" | "heuristic" };
+export type Segment = { name: string; industry: string; rationale: string; keywords: string[]; pain?: string };
+export type Strategy = { searches: string[]; segments: Segment[]; icp: string; titles: string[]; exclusions: string[]; competitors: string[]; by: "ai" | "heuristic" };
 
 const strategySchema = z.object({
+  searches: z.array(z.string().max(80)).max(8),
   icp: z.string().max(500),
   titles: z.array(z.string()).max(5),
   exclusions: z.array(z.string()).max(4),
   competitors: z.array(z.string()).max(6),
-  segments: z.array(z.object({ name: z.string().max(40), industry: z.string().max(40), rationale: z.string().max(200), keywords: z.array(z.string()).max(5) })).min(1).max(5),
+  segments: z.array(z.object({ name: z.string().max(40), industry: z.string().max(40), rationale: z.string().max(200), pain: z.string().max(200), keywords: z.array(z.string()).max(5) })).min(1).max(5),
 });
 
 /** Themes found on a site → the kinds of local business that typically buy this sort of thing. Used only without an AI key. */
@@ -82,13 +84,13 @@ const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 export async function planStrategy(site: SiteRead, r: Research, location: string, wantedIndustry = ""): Promise<Strategy> {
   if (wantedIndustry) {
-    return { by: "heuristic", segments: [{ name: titleCase(wantedIndustry), industry: wantedIndustry, rationale: "You asked for this target.", keywords: [] }], icp: `${wantedIndustry} businesses${location ? ` in ${location}` : ""}`, titles: ["Owner", "Manager", "Director"], exclusions: [], competitors: [] };
+    return { by: "heuristic", searches: [], segments: [{ name: titleCase(wantedIndustry), industry: wantedIndustry, rationale: "You asked for this target.", keywords: [] }], icp: `${wantedIndustry} businesses${location ? ` in ${location}` : ""}`, titles: ["Owner", "Manager", "Director"], exclusions: [], competitors: [] };
   }
   if (aiEnabled() && site.ok) {
     try {
       const { data } = await generateJson({
         name: "go_to_market", schema: strategySchema, temperature: 0.3,
-        system: "You are a B2B go-to-market strategist. Given a seller, propose 3 to 5 distinct customer segments, each becoming its own outbound campaign. For each: a short name, `industry` = a plain real-world business type that exists as local business listings (e.g. 'dental clinic', 'college', 'software company'), a one-sentence rationale, and 2-5 search keywords. Also give the ideal customer profile in two sentences, the decision-maker job titles to reach, exclusions that would waste outreach, and up to 6 likely direct competitors (mark nothing as certain; these are suggestions). Base everything on the seller's information; never invent facts about the seller.",
+        system: "You are a B2B go-to-market strategist. Given a seller, propose 3 to 5 distinct customer segments, each becoming its own outbound campaign. For each: a short name, `pain` = the main problem that segment's buyers feel which this seller solves (one sentence), `industry` = a plain real-world business type that exists as local business listings (e.g. 'dental clinic', 'college', 'software company'), a one-sentence rationale, and 2-5 search keywords. Also list 5 to 8 search queries a buyer would type into Google when looking for this kind of product (`searches`). Also give the ideal customer profile in two sentences, the decision-maker job titles to reach, exclusions that would waste outreach, and up to 6 likely direct competitors (mark nothing as certain; these are suggestions). Base everything on the seller's information; never invent facts about the seller.",
         user: [`Seller: ${site.name} (${site.domain})`, `Offer: ${r.productsServices || r.description}`, `Pain points: ${r.painPoints}`, `Keywords from the site: ${site.keywords.join(", ")}`, `Where they operate: ${location || "unknown"}`, `Competitors named on the site: ${r.competitors || "none"}`].join("\n"),
       });
       return { ...data, by: "ai" };
@@ -100,8 +102,10 @@ export async function planStrategy(site: SiteRead, r: Research, location: string
   for (const ind of r.industriesMentioned) push(titleCase(ind) + "s", ind, "Your website mentions this kind of business.");
   const hay = `${site.keywords.join(" ")} ${site.headings.join(" ")} ${site.description} ${site.text.slice(0, 3000)}`;
   for (const t of THEMES) if (t.re.test(hay)) for (const [n, i] of t.segments) push(n, i, `Template: sites about ${t.label} usually sell to these.`);
+  const base = (r.keywords.length ? r.keywords : site.keywords).slice(0, 4);
+  const searches = base.flatMap((k) => [k, location ? `${k} in ${location}` : `best ${k}`]).slice(0, 8);
   return {
-    by: "heuristic", segments, icp: segments.length ? `${segments.map((s) => s.name.toLowerCase()).join(", ")}${location ? ` in ${location}` : ""} that could use: ${r.productsServices || r.description || (site.keywords.slice(0, 3).join(", ") || site.name)}`.slice(0, 480) : "",
+    by: "heuristic", searches, segments, icp: segments.length ? `${segments.map((s) => s.name.toLowerCase()).join(", ")}${location ? ` in ${location}` : ""} that could use: ${r.productsServices || r.description || (site.keywords.slice(0, 3).join(", ") || site.name)}`.slice(0, 480) : "",
     titles: ["Owner", "Founder", "Managing Director"], exclusions: [], competitors: r.competitors ? r.competitors.split(/[,;]/).map((x) => x.trim()).filter(Boolean) : [],
   };
 }

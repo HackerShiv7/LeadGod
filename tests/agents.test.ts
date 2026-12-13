@@ -38,7 +38,7 @@ describe("site understanding", () => {
   });
   it("plans segments from themes without an AI key, and honours a requested target", async () => {
     const site = { website: "https://x.example", domain: "x.example", ok: true, name: "X", title: "X", description: "Ethical hacking and pentesting training", headings: ["Cybersecurity courses"], text: "", pages: [], keywords: ["ethical hacking", "pentesting"], emails: [], phones: [], socials: [], location: null };
-    const res = { description: "", productsServices: "", painPoints: "", usps: "", competitors: "", industriesMentioned: [], by: "heuristic" as const };
+    const res = { description: "", productsServices: "", painPoints: "", usps: "", competitors: "", industriesMentioned: [], keywords: [], by: "heuristic" as const };
     const s = await planStrategy(site, res, "Austin, TX");
     expect(s.by).toBe("heuristic");
     expect(s.segments.map((x) => x.industry)).toContain("college");
@@ -54,7 +54,7 @@ describe("automatic pipeline", () => {
     await runAgentPipeline(run.id);
     const [done] = await db.select().from(S.agentRuns).where(eq(S.agentRuns.id, run.id));
     expect(done.status).toBe("done");
-    expect(done.steps.map((s) => s.key)).toEqual(["read_site", "competitors", "segments", "prospects", "people", "emails", "demos"]);
+    expect(done.steps.map((s) => s.key)).toEqual(["read_site", "competitors", "audience", "campaign", "prospects", "people", "emails"]);
     expect(done.steps[0].detail).toMatch(/could not|HTTP/i);
     expect(done.steps.slice(3).every((s) => s.status === "skipped")).toBe(true);
     expect(await db.select().from(S.leadBriefs).where(eq(S.leadBriefs.companyId, companyId))).toHaveLength(0);

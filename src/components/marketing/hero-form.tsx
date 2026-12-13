@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
-import { STATIC_SITE, startHref } from "@/lib/site-links";
+import { LINK_START, STATIC_SITE, startHref } from "@/lib/site-links";
 import { Magnetic } from "./magnetic";
 
 export function HeroForm({ dark = false }: { dark?: boolean }) {
@@ -10,10 +10,11 @@ export function HeroForm({ dark = false }: { dark?: boolean }) {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   return (
+    <div className="mx-auto w-full max-w-2xl">
     <form
       // Live app: a plain form POST that starts all steps without an account. Static build: just point to the app page.
       {...(STATIC_SITE ? { onSubmit: (e: React.FormEvent) => { e.preventDefault(); setBusy(true); router.push(startHref(site.trim())); } } : { method: "post", action: "/api/start", onSubmit: () => setBusy(true) })}
-      className={dark ? "mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-fg/15 bg-fg/[.07] p-3 shadow-[0_20px_60px_-20px_rgba(200,255,61,.25)] backdrop-blur" : "mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-ink/10 bg-white/80 p-3 shadow-soft backdrop-blur"}
+      className={dark ? "flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-fg/15 bg-fg/[.07] p-3 shadow-[0_20px_60px_-20px_rgba(200,255,61,.25)] backdrop-blur" : "flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-ink/10 bg-white/80 p-3 shadow-soft backdrop-blur"}
     >
       <label className="sr-only" htmlFor="hero-site">Your website</label>
       <input
@@ -33,5 +34,7 @@ export function HeroForm({ dark = false }: { dark?: boolean }) {
       </button>
       </Magnetic>
     </form>
+    <a href={`${LINK_START}${LINK_START.includes("?") ? "&" : "?"}brief=1`} className={dark ? "mt-3 inline-block text-sm text-fg/60 underline-offset-4 hover:text-fg hover:underline" : "mt-3 inline-block text-sm text-ink-3 underline-offset-4 hover:underline"}>No website? Describe your business instead</a>
+    </div>
   );
 }

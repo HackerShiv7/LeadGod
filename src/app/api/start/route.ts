@@ -16,17 +16,19 @@ export async function POST(req: Request) {
   const to = (path: string) => NextResponse.redirect(new URL(path, env.APP_URL), 303);
   const fd = await req.formData().catch(() => null);
   const site = String(fd?.get("site") ?? "").trim().slice(0, 200);
-  if (!site) return to("/start");
+  const brief = String(fd?.get("brief") ?? "").trim().slice(0, 1500);
+  const place = String(fd?.get("location") ?? "").trim().slice(0, 80);
+  if (!site && brief.length < 20) return to(site || brief ? `/start?err=${encodeURIComponent("Describe your business in at least a sentence.")}` : "/start");
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   // Anonymous visitors cause real crawling, so cap them per address and overall.
   if (!rateLimit(`guest:${ip}`, 5, 60 * 60_000) || !rateLimit("guest:all", 120, 60 * 60_000)) {
     return to(`/start?err=${encodeURIComponent("Too many analyses just now. Please try again in a little while.")}`);
   }
   try {
-    const g = await createGuestWorkspace(site);
+    const g = await createGuestWorkspace(site, brief);
     await createSession(g.user.id, g.workspace.id, { guest: true });
     (await cookies()).set("lp_company", g.company.id, { path: "/", httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600 });
-    const run = await startRun(g.workspace.id, g.company.id, { location: "", bookingUrl: "", auto: true });
+    const run = await startRun(g.workspace.id, g.company.id, { location: place, bookingUrl: "", auto: true });
     after(() => runAgentPipeline(run.id).catch(() => {}));
     return to("/app/pipeline");
   } catch (e) {

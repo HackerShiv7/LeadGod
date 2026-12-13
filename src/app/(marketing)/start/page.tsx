@@ -10,18 +10,34 @@ export const metadata: Metadata = { title: "Analyze your website", robots: { ind
 export const dynamic = "force-dynamic";
 
 const LOCKED = [
+  ["Define campaign", "One campaign per audience cluster: who to reach, which job titles, and what to leave out."],
   ["Find potential customers", "Searches real businesses for each campaign, then reads every public website for buying signals."],
   ["Find decision makers", "Up to two named people per company, each with a source and a verified email."],
   ["Write emails", "A 3-step sequence per prospect, using only facts on file. You review every one."],
-  ["Book demos", "Your booking link ends every email; interested replies get a draft you approve."],
 ] as const;
 
 const Card = ({ children }: { children: React.ReactNode }) => <li className="rounded-2xl border border-ink/10 bg-white/80 p-5 shadow-soft">{children}</li>;
 const Chip = ({ children, tone = "brand" }: { children: React.ReactNode; tone?: "brand" | "ink" }) => <span className={`rounded-full px-3 py-1 text-xs ${tone === "brand" ? "bg-brand-50 font-medium text-brand-600" : "bg-ink/5 text-ink-2"}`}>{children}</span>;
 const Tag = ({ children }: { children: React.ReactNode }) => <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[10px] uppercase tracking-wide text-ink-3">{children}</span>;
 
-export default async function Start({ searchParams }: { searchParams: Promise<{ site?: string; err?: string }> }) {
-  const { site, err } = await searchParams;
+export default async function Start({ searchParams }: { searchParams: Promise<{ site?: string; err?: string; brief?: string }> }) {
+  const { site, err, brief } = await searchParams;
+  if (!site?.trim() && brief) {
+    return (
+      <section className="px-5 py-24 text-center">
+        <h1 className="mx-auto max-w-2xl text-4xl font-semibold tracking-tight sm:text-5xl">No website? <em className="font-serif font-normal italic text-brand">Tell us</em> what you sell.</h1>
+        <p className="mx-auto mt-4 max-w-lg text-ink-3">Write a sentence or two: what you offer and who it is for. We use it in place of a website.</p>
+        {err && <p role="alert" className="mx-auto mt-6 max-w-md rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+        <form method="post" action="/api/start" className="mx-auto mt-8 max-w-xl space-y-3 text-left">
+          <label className="block text-sm font-medium" htmlFor="brief">Your business</label>
+          <textarea id="brief" name="brief" required minLength={20} maxLength={1500} rows={5} placeholder="We run a cybersecurity training centre in Coimbatore that teaches ethical hacking to students and IT staff." className="w-full rounded-xl border border-ink/15 bg-white/80 p-4 text-base focus:border-brand focus:outline-none" />
+          <label className="block text-sm font-medium" htmlFor="location">Where do you sell?</label>
+          <input id="location" name="location" placeholder="Coimbatore, India" className="h-12 w-full rounded-xl border border-ink/15 bg-white/80 px-4 text-base focus:border-brand focus:outline-none" />
+          <button className="btn-fx inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-ink font-medium text-paper transition active:scale-[.97] hover:bg-brand">Find My Leads <ArrowRight className="h-4 w-4" /></button>
+        </form>
+      </section>
+    );
+  }
   if (!site?.trim()) {
     return (
       <section className="px-5 py-24 text-center">
@@ -61,12 +77,13 @@ export default async function Start({ searchParams }: { searchParams: Promise<{ 
         <Card>
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium"><Check className="h-4 w-4 text-brand" />2 · Explore competitors<Tag>{by(strat.by)}</Tag></div>
           {strat.competitors.length ? <><p className="mt-2 text-sm text-ink-3">{strat.by === "ai" ? "Likely competitors (AI suggestions, verify them):" : "Named on your site:"}</p><div className="mt-2 flex flex-wrap gap-2">{strat.competitors.map((c) => <Chip key={c} tone="ink">{c}</Chip>)}</div></> : <p className="mt-2 text-sm text-ink-3">No competitors are named on your site. An AI key adds suggestions.</p>}
+        {strat.searches.length > 0 && <div className="mt-4"><div className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-3">How buyers search</div><div className="flex flex-wrap gap-2">{strat.searches.map((q) => <Chip key={q} tone="ink">{q}</Chip>)}</div></div>}
         </Card>
         <Card>
-          <div className="flex flex-wrap items-center gap-2 text-sm font-medium"><Check className="h-4 w-4 text-brand" />3 · Define campaigns<Tag>{by(strat.by)}</Tag></div>
+          <div className="flex flex-wrap items-center gap-2 text-sm font-medium"><Check className="h-4 w-4 text-brand" />3 · Find proper audience<Tag>{by(strat.by)}</Tag></div>
           {segs.length ? <>
             <p className="mt-2 break-words text-sm text-ink-2">{strat.icp}</p>
-            <ul className="mt-3 space-y-2">{segs.map((x) => <li key={x.industry} className="rounded-xl border border-ink/10 bg-paper/60 px-4 py-3 text-sm"><b className="font-medium">{x.name}</b><span className="text-ink-3"> · {x.rationale}</span></li>)}</ul>
+            <ul className="mt-3 space-y-2">{segs.map((x) => <li key={x.industry} className="rounded-xl border border-ink/10 bg-paper/60 px-4 py-3 text-sm"><b className="font-medium">{x.name}</b><span className="text-ink-3"> · {x.pain ? `Pain: ${x.pain}` : x.rationale}</span></li>)}</ul>
           </> : <p className="mt-2 text-sm text-ink-3">The site did not say clearly who you sell to. You can set a target on the pipeline page.</p>}
         </Card>
         {LOCKED.map(([t, d], i) => (

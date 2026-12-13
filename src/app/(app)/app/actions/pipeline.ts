@@ -10,6 +10,8 @@ export async function runPipeline(fd: FormData) {
   return run("/app/pipeline", async ({ ws, company }) => {
     if (!company) throw new Error("Create a company first.");
     const location = str(fd, "location").slice(0, 120);
+    const name = str(fd, "companyName").trim().slice(0, 60);
+    if (name) await db.update(schema.companies).set({ name }).where(and(eq(schema.companies.id, company.id), eq(schema.companies.workspaceId, ws)));
     let bookingUrl = str(fd, "bookingUrl").slice(0, 300);
     if (bookingUrl) {
       if (!/^https?:\/\//i.test(bookingUrl)) bookingUrl = `https://${bookingUrl}`;

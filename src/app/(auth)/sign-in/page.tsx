@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AuthForm } from "../auth-form";
 import { Logo } from "@/components/marketing/nav";
+import { features } from "@/lib/core/env";
 
 export const metadata = { title: "Welcome back" };
 
@@ -13,7 +14,7 @@ export default function Page() {
           <Logo />
           <h1 className="mt-10 text-3xl font-semibold tracking-tight">Welcome back</h1>
           <p className="mt-2 text-ink-3">Sign in to your sales workspace.</p>
-          <div className="mt-8"><Suspense><AuthForm mode="sign-in" /></Suspense></div>
+          <div className="mt-8"><Suspense><AuthForm mode="sign-in" google={features.gmail()} /></Suspense></div>
           <p className="mt-6 text-sm text-ink-3"><>New here? <Link className="text-accent hover:underline" href="/sign-up">Create an account</Link></></p>
         </div>
       </div>

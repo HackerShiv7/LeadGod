@@ -729,7 +729,7 @@ export const providerCredentials = sqliteTable(
 // ───────────────────────── Agent pipeline runs ─────────────────────────
 
 export type AgentStep = {
-  key: "read_site" | "competitors" | "segments" | "prospects" | "people" | "emails" | "demos" | "research" | "icp";
+  key: "read_site" | "competitors" | "audience" | "campaign" | "segments" | "prospects" | "people" | "emails" | "demos" | "research" | "icp";
   label: string;
   status: "pending" | "running" | "done" | "skipped" | "failed";
   /** One-line result shown in the UI. */
