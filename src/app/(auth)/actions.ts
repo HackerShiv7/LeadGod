@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import { createSession, destroySession } from "@/lib/auth/session";
+import { createSession, destroySession, getSession } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/auth/rate-limit";
 import { domainOf, normalizeUrl } from "@/lib/utils";
 import { audit } from "@/lib/core/log";
@@ -31,6 +31,15 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
   const { name, email, password, site } = parsed.data;
   const [exists] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email));
   if (exists) return { error: "An account with this email already exists. Sign in instead." };
+
+  // Claiming: a guest who signs up keeps the workspace they already built. The same user row is upgraded in place.
+  const current = await getSession();
+  if (current?.user.isGuest) {
+    await db.update(schema.users).set({ name, email, passwordHash: await hashPassword(password), isGuest: false }).where(eq(schema.users.id, current.user.id));
+    await db.update(schema.workspaces).set({ name: `${name.split(" ")[0]}'s workspace` }).where(eq(schema.workspaces.id, current.workspace.id));
+    await audit(current.workspace.id, { type: "user", id: current.user.id }, "account.claimed", { type: "workspace", id: current.workspace.id });
+    redirect("/app/campaigns");
+  }
 
   const [user] = await db.insert(schema.users).values({ name, email, passwordHash: await hashPassword(password) }).returning();
   const [workspace] = await db.insert(schema.workspaces).values({ name: `${name.split(" ")[0]}'s workspace` }).returning();

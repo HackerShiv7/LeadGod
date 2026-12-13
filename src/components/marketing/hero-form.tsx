@@ -2,21 +2,21 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
+import { STATIC_SITE, startHref } from "@/lib/site-links";
 
 export function HeroForm() {
   const [site, setSite] = useState("");
   const router = useRouter();
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        router.push(`/start${site.trim() ? `?site=${encodeURIComponent(site.trim())}` : ""}`);
-      }}
+      // Live app: a plain form POST that starts all steps without an account. Static build: just point to the app page.
+      {...(STATIC_SITE ? { onSubmit: (e: React.FormEvent) => { e.preventDefault(); router.push(startHref(site.trim())); } } : { method: "post", action: "/api/start" })}
       className="mx-auto flex w-full max-w-xl flex-col gap-2 rounded-2xl border border-ink/10 bg-white/80 p-2 shadow-soft backdrop-blur sm:flex-row"
     >
       <label className="sr-only" htmlFor="hero-site">Your website</label>
       <input
         id="hero-site"
+        name="site"
         value={site}
         onChange={(e) => setSite(e.target.value)}
         inputMode="url"

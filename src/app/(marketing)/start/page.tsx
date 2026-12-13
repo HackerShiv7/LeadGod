@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { headers } from "next/headers";
 import { ArrowRight, Check, Lock, MapPin } from "lucide-react";
 import { rateLimit } from "@/lib/auth/rate-limit";
@@ -21,13 +20,14 @@ const Card = ({ children }: { children: React.ReactNode }) => <li className="rou
 const Chip = ({ children, tone = "brand" }: { children: React.ReactNode; tone?: "brand" | "ink" }) => <span className={`rounded-full px-3 py-1 text-xs ${tone === "brand" ? "bg-brand-50 font-medium text-brand-600" : "bg-ink/5 text-ink-2"}`}>{children}</span>;
 const Tag = ({ children }: { children: React.ReactNode }) => <span className="rounded-full bg-ink/5 px-2 py-0.5 text-[10px] uppercase tracking-wide text-ink-3">{children}</span>;
 
-export default async function Start({ searchParams }: { searchParams: Promise<{ site?: string }> }) {
-  const { site } = await searchParams;
+export default async function Start({ searchParams }: { searchParams: Promise<{ site?: string; err?: string }> }) {
+  const { site, err } = await searchParams;
   if (!site?.trim()) {
     return (
       <section className="px-5 py-24 text-center">
         <h1 className="mx-auto max-w-2xl text-4xl font-semibold tracking-tight sm:text-5xl">Start with your <em className="font-serif font-normal italic text-brand">website</em>.</h1>
         <p className="mx-auto mt-4 max-w-lg text-ink-3">That is all we need. The agents research your company, define campaigns and find your first customers on their own.</p>
+        {err && <p role="alert" className="mx-auto mt-6 max-w-md rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
         <div className="mt-8"><HeroForm /></div>
       </section>
     );
@@ -41,7 +41,6 @@ export default async function Start({ searchParams }: { searchParams: Promise<{ 
   const place = s.location?.place ?? "";
   const strat = await planStrategy(s, r, place);
   const segs = strat.segments.slice(0, 3);
-  const signup = `/sign-up?site=${encodeURIComponent(s.domain)}`;
   const by = (b: string) => (b === "ai" ? "AI" : "Template (no AI key)");
 
   return (
@@ -68,7 +67,7 @@ export default async function Start({ searchParams }: { searchParams: Promise<{ 
           {segs.length ? <>
             <p className="mt-2 break-words text-sm text-ink-2">{strat.icp}</p>
             <ul className="mt-3 space-y-2">{segs.map((x) => <li key={x.industry} className="rounded-xl border border-ink/10 bg-paper/60 px-4 py-3 text-sm"><b className="font-medium">{x.name}</b><span className="text-ink-3"> · {x.rationale}</span></li>)}</ul>
-          </> : <p className="mt-2 text-sm text-ink-3">The site did not say clearly who you sell to. You can set a target after signing up.</p>}
+          </> : <p className="mt-2 text-sm text-ink-3">The site did not say clearly who you sell to. You can set a target on the pipeline page.</p>}
         </Card>
         {LOCKED.map(([t, d], i) => (
           <li key={t} className="rounded-2xl border border-dashed border-ink/15 bg-white/40 p-5">
@@ -79,8 +78,8 @@ export default async function Start({ searchParams }: { searchParams: Promise<{ 
       </ol>
 
       <div className="mt-10 rounded-2xl bg-ink p-6 text-paper sm:flex sm:items-center sm:justify-between sm:gap-6">
-        <div><div className="text-lg font-semibold">Run every step automatically</div><p className="mt-1 text-sm text-paper/65">Free account. It starts the moment you sign up. Drafts only: nothing is sent until you click “Create and Start Campaign”.</p></div>
-        <Link href={signup} className="mt-4 inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-paper px-6 font-medium text-ink transition active:scale-[.97] hover:bg-brand-100 sm:mt-0">Create account <ArrowRight className="h-4 w-4" /></Link>
+        <div><div className="text-lg font-semibold">Run every step automatically</div><p className="mt-1 text-sm text-paper/65">No account needed. You only sign in when you want to send. Drafts only: nothing is sent until you click “Create and Start Campaign”.</p></div>
+        <form method="post" action="/api/start"><input type="hidden" name="site" value={s.domain} /><button className="mt-4 inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-paper px-6 font-medium text-ink transition active:scale-[.97] hover:bg-brand-100 sm:mt-0">Run all steps <ArrowRight className="h-4 w-4" /></button></form>
       </div>
     </section>
   );

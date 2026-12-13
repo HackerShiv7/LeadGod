@@ -8,7 +8,7 @@ Nothing is sent until you click **Create and Start Campaign**.
 
 ## The agent pipeline (URL first, no questions)
 
-Enter a website in the bar at the top of the site. Nothing else is asked. Seven steps run on their own, and each reports where its data came from:
+Enter a website in the bar at the top of the site. Nothing else is asked, and **no account is needed**: you get a guest workspace and all seven steps run. You only create an account (your guest work is kept) when you want to send email. Seven steps run on their own, and each reports where its data came from:
 
 1. **Research your company**: reads your homepage and key pages (public only, SSRF-guarded) and extracts the description, keywords, location (from structured data, an address on the site, or the country domain), contact details and profiles.
 2. **Explore competitors**: competitors named on your site; AI suggestions (labeled, verify them) with an OpenAI key. Paid Exa searches are never run without approval.
@@ -18,7 +18,7 @@ Enter a website in the bar at the top of the site. Nothing else is asked. Seven 
 6. **Write emails**: a 3-step draft sequence per prospect, one campaign per segment. Drafts only.
 7. **Book demos**: your booking link (optional) becomes the call-to-action.
 
-`/start?site=...` previews steps 1 to 3 before sign-up; signing up starts the full run immediately. It fills only empty profile fields and never overwrites your edits. When it cannot tell where you sell or whom you sell to, it stops and says so; the **Adjust and re-run** panel lets you give a place or a target business type.
+`/start?site=...` previews steps 1 to 3; `POST /api/start` creates the guest workspace and starts the full run (rate limited per address, public URLs only). Anything that can send (starting a campaign, connecting a mailbox, sending, approving a reply, enabling Autopilot, approving paid searches) requires a real account; `startCampaign` also refuses guest workspaces itself. It fills only empty profile fields and never overwrites your edits. When it cannot tell where you sell or whom you sell to, it stops and says so; the **Adjust and re-run** panel lets you give a place or a target business type.
 
 Without keys: no competitor suggestions, template-based segments and email copy (badged "Template (no AI key)"). Large commercial B2B databases are not included; set `EXA_API_KEY` for web-scale discovery with cost approval.
 
@@ -62,7 +62,7 @@ Human approval by default; one-click HMAC-signed unsubscribe plus List-Unsubscri
 
 ## Checks
 
-`npm run typecheck`, `npm test` (72 tests, no network), `npm run build`.
+`npm run typecheck`, `npm test` (76 tests, no network), `npm run build`.
 `npx tsx --env-file=.env scripts/live-check.ts "dental clinic" "Austin, Texas"` runs a real OSM and website check.
 
 ## Not verified here

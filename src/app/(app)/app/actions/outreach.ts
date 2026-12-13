@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db, schema } from "@/lib/db";
 import { run, str, num } from "@/lib/app/action-utils";
+import { requireAccount } from "@/lib/auth/session";
 import { audit } from "@/lib/core/log";
 import { encryptJson } from "@/lib/core/crypto";
 import { addContactToCampaign, ensureDraftCampaign, regenerateSequence, setCampaignPaused, startCampaign, submitForApproval, suppress } from "@/lib/campaigns/service";
@@ -99,6 +100,7 @@ export async function submitCampaign(fd: FormData) {
 export async function createAndStartCampaign(fd: FormData) {
   const id = str(fd, "id");
   return run(`/app/campaigns/${id}`, async ({ ws, session }) => {
+    requireAccount(session);
     if (str(fd, "confirm") !== "yes") throw new Error("Tick the confirmation box to start.");
     const r = await startCampaign(ws, id, session.user.id);
     return { msg: `Campaign started: ${r.started} lead(s) will send within your limits and office hours${r.blocked.length ? `; ${r.blocked.length} were blocked (see reasons)` : ""}.` };
@@ -126,7 +128,8 @@ export async function deleteCampaign(fd: FormData) {
 }
 
 export async function sendNow() {
-  return run("/app/outbox", async () => {
+  return run("/app/outbox", async ({ session }) => {
+    requireAccount(session);
     const r = await sendTick();
     return { msg: `Queue processed: ${r.sent} sent, ${r.simulated} simulated, ${r.deferred} deferred (limits/office hours), ${r.blocked} blocked, ${r.failed} failed.` };
   });
@@ -151,6 +154,7 @@ export async function addDryRunMailbox(fd: FormData) {
 
 export async function addSmtpMailbox(fd: FormData) {
   return run("/app/integrations", async ({ ws, session }) => {
+    requireAccount(session);
     const email = str(fd, "email").toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter the mailbox email address.");
     const creds: SmtpCreds = { kind: "smtp", host: str(fd, "host"), port: num(fd, "port", 587), secure: str(fd, "secure") === "on", user: str(fd, "user") || email, pass: String(fd.get("pass") ?? ""),
@@ -184,7 +188,8 @@ export async function deleteMailbox(fd: FormData) {
 }
 
 export async function syncMailboxNow(fd: FormData) {
-  return run("/app/integrations", async ({ ws }) => {
+  return run("/app/integrations", async ({ ws, session }) => {
+    requireAccount(session);
     const [a] = await db.select().from(schema.emailAccounts).where(and(eq(schema.emailAccounts.id, str(fd, "id")), eq(schema.emailAccounts.workspaceId, ws)));
     if (!a) throw new Error("Mailbox not found.");
     if (a.provider === "dryrun") throw new Error("A dry-run mailbox has no inbox. Use 'Simulate a reply' in Conversations.");
@@ -214,6 +219,7 @@ export async function removeSuppression(fd: FormData) {
 export async function approveReplyDraft(fd: FormData) {
   const convId = str(fd, "conversationId");
   return run(`/app/conversations/${convId}`, async ({ ws, session }) => {
+    requireAccount(session);
     const [r] = await db.select().from(schema.replies).where(and(eq(schema.replies.id, str(fd, "replyId")), eq(schema.replies.workspaceId, ws)));
     if (!r) throw new Error("Reply not found.");
     if (r.sensitive) throw new Error("This reply was escalated as sensitive. Write your own response outside the AI flow.");
@@ -264,6 +270,7 @@ export async function simulateInbound(fd: FormData) {
 export async function saveAutopilot(fd: FormData) {
   return run("/app/autopilot", async ({ ws, session, company }) => {
     if (!company) throw new Error("Create a company first.");
+    if (str(fd, "enabled") === "on") requireAccount(session);
     await db.update(schema.autopilotSettings).set({
       enabled: str(fd, "enabled") === "on", runHour: Math.max(0, Math.min(23, num(fd, "runHour", 10))), timezone: str(fd, "timezone") || "America/New_York",
       dailyLeadLimit: Math.max(1, Math.min(200, num(fd, "dailyLeadLimit", 5))), minFitScore: Math.max(1, Math.min(10, num(fd, "minFitScore", 7))),

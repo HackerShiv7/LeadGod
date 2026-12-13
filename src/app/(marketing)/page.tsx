@@ -1,3 +1,4 @@
+import { LINK_START, LINK_SIGN_UP } from "@/lib/site-links";
 import Link from "next/link";
 import { ArrowRight, Check, Compass, Database, Gauge, Globe2, Lock, Mail, Search, Target, Telescope, MapPinned, PenLine, Radar, ShieldCheck, Sparkles, Users, Workflow } from "lucide-react";
 import { HeroForm } from "@/components/marketing/hero-form";
@@ -119,7 +120,7 @@ export default function Home() {
             ))}
           </ol>
           <p className="mt-8 text-center text-sm text-paper/55">You approve before anything is sent. Every step shows where its data came from: AI, public web, or a labeled template.</p>
-          <div className="mt-8 text-center"><Link href="/start" className="inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-6 font-medium text-ink transition active:scale-[.97] hover:bg-brand-100">Analyze my website <ArrowRight className="h-4 w-4" /></Link></div>
+          <div className="mt-8 text-center"><Link href={LINK_START} className="inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-6 font-medium text-ink transition active:scale-[.97] hover:bg-brand-100">Analyze my website <ArrowRight className="h-4 w-4" /></Link></div>
         </div>
       </section>
 
@@ -255,13 +256,13 @@ export default function Home() {
               <div className="text-sm font-medium text-brand-400">Self-hosted</div>
               <div className="mt-2 flex items-baseline gap-1"><span className="text-5xl font-semibold tracking-tight">$0</span><span className="text-paper/60">forever</span></div>
               <ul className="mt-6 space-y-3 text-sm">{["Unlimited companies and briefs", "Runs on your computer with Docker or Node", "Bring your own API keys and mailboxes", "Full source access"].map((x) => <li key={x} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 text-brand-400" />{x}</li>)}</ul>
-              <Link href="/sign-up" className="mt-8 flex h-12 items-center justify-center rounded-xl bg-paper font-medium text-ink transition hover:bg-white active:scale-[.98]">Get started free</Link>
+              <Link href={LINK_SIGN_UP} className="mt-8 flex h-12 items-center justify-center rounded-xl bg-paper font-medium text-ink transition hover:bg-white active:scale-[.98]">Get started free</Link>
             </div></Reveal>
             <Reveal delay={100}><div className="h-full rounded-2xl border border-ink/10 bg-white p-8">
               <div className="text-sm font-medium text-brand">Hosted cloud</div>
               <div className="mt-2 flex items-baseline gap-1"><span className="font-serif text-5xl italic">Soon</span></div>
               <ul className="mt-6 space-y-3 text-sm text-ink-2">{["Managed Postgres, workers and backups", "Team seats and shared workspaces", "Priority email deliverability guidance", "Pricing announced at launch"].map((x) => <li key={x} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 text-brand" />{x}</li>)}</ul>
-              <Link href="/sign-up" className="mt-8 flex h-12 items-center justify-center rounded-xl border border-ink/15 font-medium transition hover:border-brand hover:text-brand">Start self-hosted today</Link>
+              <Link href={LINK_SIGN_UP} className="mt-8 flex h-12 items-center justify-center rounded-xl border border-ink/15 font-medium transition hover:border-brand hover:text-brand">Start self-hosted today</Link>
             </div></Reveal>
           </div>
         </div>
@@ -289,7 +290,7 @@ export default function Home() {
             <div aria-hidden className="absolute left-1/2 top-0 h-72 w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(139,123,255,.45),transparent)]" />
             <h2 className="relative mx-auto max-w-3xl text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">Hire your AI sales team <span className="font-serif font-normal italic text-brand-400">today.</span></h2>
             <p className="relative mx-auto mt-5 max-w-xl text-lg text-paper/65">Set up in minutes. You approve every email.</p>
-            <Link href="/sign-up" className="relative mt-9 inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-7 font-medium text-ink transition hover:bg-white active:scale-[.97]">Find My Leads <ArrowRight className="h-4 w-4" /></Link>
+            <Link href={LINK_SIGN_UP} className="relative mt-9 inline-flex h-12 items-center gap-2 rounded-xl bg-paper px-7 font-medium text-ink transition hover:bg-white active:scale-[.97]">Find My Leads <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </Reveal>
       </section>

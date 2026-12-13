@@ -1,4 +1,5 @@
 "use client";
+import { LINK_SIGN_IN, LINK_SIGN_UP } from "@/lib/site-links";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
@@ -43,8 +44,8 @@ export function Nav({ name }: { name: string }) {
           ))}
         </nav>
         <div className="hidden items-center gap-2 md:flex">
-          <Link href="/sign-in" className="rounded-lg px-3 py-2 text-sm text-ink-2 hover:text-ink">Sign in</Link>
-          <Link href="/sign-up" className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-paper transition hover:bg-brand active:scale-[.97]">Get started</Link>
+          <Link href={LINK_SIGN_IN} className="rounded-lg px-3 py-2 text-sm text-ink-2 hover:text-ink">Sign in</Link>
+          <Link href={LINK_SIGN_UP} className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-paper transition hover:bg-brand active:scale-[.97]">Get started</Link>
         </div>
         <button aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen(!open)} className="grid h-11 w-11 place-items-center rounded-lg md:hidden">
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -56,8 +57,8 @@ export function Nav({ name }: { name: string }) {
             <Link key={l} href={h} onClick={() => setOpen(false)} className="block py-3 text-base text-ink-2">{l}</Link>
           ))}
           <div className="mt-2 flex gap-2">
-            <Link href="/sign-in" className="flex-1 rounded-lg border border-ink/15 py-3 text-center text-sm">Sign in</Link>
-            <Link href="/sign-up" className="flex-1 rounded-lg bg-ink py-3 text-center text-sm font-medium text-paper">Get started</Link>
+            <Link href={LINK_SIGN_IN} className="flex-1 rounded-lg border border-ink/15 py-3 text-center text-sm">Sign in</Link>
+            <Link href={LINK_SIGN_UP} className="flex-1 rounded-lg bg-ink py-3 text-center text-sm font-medium text-paper">Get started</Link>
           </div>
         </div>
       )}

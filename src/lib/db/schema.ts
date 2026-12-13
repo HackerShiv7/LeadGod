@@ -44,6 +44,8 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  /** A visitor who entered a URL without signing up. They can run the whole pipeline but cannot send email until they claim the account. */
+  isGuest: integer("is_guest", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
 

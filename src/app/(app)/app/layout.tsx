@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       <script dangerouslySetInnerHTML={{ __html: `try{document.documentElement.dataset.theme=localStorage.getItem('lp-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}` }} />
       <Shell name={session.workspace.productName} companies={companies.map((c) => ({ id: c.id, name: c.name }))} activeId={company?.id ?? null}
-        userName={session.user.name} switchCompany={switchCompany} signOut={signOut}>
+        userName={session.user.name} isGuest={session.user.isGuest} switchCompany={switchCompany} signOut={signOut}>
         {children}
       </Shell>
     </>

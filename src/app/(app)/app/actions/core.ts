@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { run, str, num, list } from "@/lib/app/action-utils";
 import { setActiveCompany } from "@/lib/app/context";
+import { requireAccount } from "@/lib/auth/session";
 import { audit } from "@/lib/core/log";
 import { domainOf, normalizeUrl } from "@/lib/utils";
 import { approveJob, createDiscoveryJob, executeJob, type Provider } from "@/lib/discovery/run";
@@ -136,6 +137,7 @@ export async function startDiscovery(fd: FormData) {
 
 export async function approveDiscovery(fd: FormData) {
   return run("/app/discovery", async ({ ws, session }) => {
+    requireAccount(session); // paid searches cost money, so they need a real account
     const job = await approveJob(ws, str(fd, "jobId"), session.user.id);
     if (!job) throw new Error("This job is no longer waiting for approval.");
     after(() => executeJob(job.id).catch(() => {}));

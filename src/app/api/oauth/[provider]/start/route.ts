@@ -15,6 +15,7 @@ export async function GET(_: Request, ctx: { params: Promise<{ provider: string 
   const { provider } = await ctx.params;
   const session = await getSession();
   if (!session) return NextResponse.redirect(`${env.APP_URL}/sign-in`);
+  if (session.user.isGuest) return NextResponse.redirect(`${env.APP_URL}/sign-up?claim=1`);
   const cfg = CFG[provider as keyof typeof CFG];
   if (!cfg || !cfg.on()) return NextResponse.redirect(`${env.APP_URL}/app/integrations?err=${encodeURIComponent(`${provider} OAuth isn't configured. Add the client ID and secret to .env.`)}`);
   const state = sign(`${session.workspace.id}:${randomToken(16)}`);

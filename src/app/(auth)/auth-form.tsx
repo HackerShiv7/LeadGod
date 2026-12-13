@@ -8,13 +8,15 @@ import { signIn, signUp, type FormState } from "./actions";
 
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const [state, action, pending] = useActionState<FormState, FormData>(mode === "sign-in" ? signIn : signUp, undefined);
-  const site = useSearchParams().get("site") ?? "";
+  const params = useSearchParams();
+  const site = params.get("site") ?? "";
+  const claim = params.get("claim") === "1" && mode === "sign-up";
   return (
     <form action={action} className="space-y-4" noValidate>
       {mode === "sign-up" && (
         <>
           <Field label="Your name"><Input name="name" autoComplete="name" required /></Field>
-          <Field label="Your website" hint="Optional. We'll create your first company profile from it."><Input name="site" defaultValue={site} inputMode="url" placeholder="yourcompany.com" /></Field>
+          {!claim && <Field label="Your website" hint="Optional. We'll create your first company profile from it."><Input name="site" defaultValue={site} inputMode="url" placeholder="yourcompany.com" /></Field>}
         </>
       )}
       <Field label="Work email"><Input name="email" type="email" autoComplete="email" required /></Field>

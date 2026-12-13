@@ -123,6 +123,9 @@ export async function submitForApproval(ws: string, campaignId: string, actor: A
  * user actor. Leads that fail the gate are blocked with a reason; if none pass, nothing starts.
  */
 export async function startCampaign(ws: string, campaignId: string, userId: string) {
+  // Defence in depth: whatever the caller, a guest workspace can never start sending.
+  const [owner] = await db.select({ guest: schema.users.isGuest }).from(schema.users).where(eq(schema.users.id, userId));
+  if (owner?.guest) throw new Error("Create an account to send email.");
   const [campaign] = await db.select().from(schema.campaigns).where(and(eq(schema.campaigns.id, campaignId), eq(schema.campaigns.workspaceId, ws)));
   if (!campaign) throw new Error("Campaign not found");
   if (!["draft", "pending_approval", "approved", "paused"].includes(campaign.status)) throw new Error(`A ${campaign.status} campaign can't be started`);

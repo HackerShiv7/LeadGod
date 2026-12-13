@@ -1,0 +1,35 @@
+import { NextResponse, after } from "next/server";
+import { cookies } from "next/headers";
+import { createGuestWorkspace } from "@/lib/auth/guest";
+import { createSession } from "@/lib/auth/session";
+import { rateLimit } from "@/lib/auth/rate-limit";
+import { env } from "@/lib/core/env";
+import { runAgentPipeline, startRun } from "@/lib/research/agents";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * "Enter your website" with no account. Creates a guest workspace and starts all seven steps at once.
+ * Plain HTML form POST, so it works before any JavaScript loads.
+ */
+export async function POST(req: Request) {
+  const to = (path: string) => NextResponse.redirect(new URL(path, env.APP_URL), 303);
+  const fd = await req.formData().catch(() => null);
+  const site = String(fd?.get("site") ?? "").trim().slice(0, 200);
+  if (!site) return to("/start");
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  // Anonymous visitors cause real crawling, so cap them per address and overall.
+  if (!rateLimit(`guest:${ip}`, 5, 60 * 60_000) || !rateLimit("guest:all", 120, 60 * 60_000)) {
+    return to(`/start?err=${encodeURIComponent("Too many analyses just now. Please try again in a little while.")}`);
+  }
+  try {
+    const g = await createGuestWorkspace(site);
+    await createSession(g.user.id, g.workspace.id, { guest: true });
+    (await cookies()).set("lp_company", g.company.id, { path: "/", httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600 });
+    const run = await startRun(g.workspace.id, g.company.id, { location: "", bookingUrl: "", auto: true });
+    after(() => runAgentPipeline(run.id).catch(() => {}));
+    return to("/app/pipeline");
+  } catch (e) {
+    return to(`/start?err=${encodeURIComponent((e as Error).message.slice(0, 160))}`);
+  }
+}

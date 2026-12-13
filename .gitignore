@@ -17,3 +17,5 @@ next-env.d.ts
 out/
 .wrangler/
 .vercel/
+.static-build/
+out/

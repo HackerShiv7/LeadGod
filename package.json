@@ -11,6 +11,7 @@
     "db:push": "drizzle-kit push",
     "setup": "tsx --env-file=.env scripts/migrate.ts",
     "typecheck": "tsc --noEmit",
+    "build:static": "node scripts/build-static.mjs",
     "lint": "next lint",
     "test": "vitest run",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts"

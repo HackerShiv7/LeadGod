@@ -5,14 +5,15 @@ import { Logo } from "@/components/marketing/nav";
 
 export const metadata = { title: "Create your workspace" };
 
-export default function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ claim?: string }> }) {
+  const claim = (await searchParams).claim === "1";
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
       <div className="flex flex-col justify-center px-6 py-12 sm:px-14">
         <div className="mx-auto w-full max-w-sm">
           <Logo />
-          <h1 className="mt-10 text-3xl font-semibold tracking-tight">Create your workspace</h1>
-          <p className="mt-2 text-ink-3">Free and local-first. Set up in a minute.</p>
+          <h1 className="mt-10 text-3xl font-semibold tracking-tight">{claim ? "Create an account to send" : "Create your workspace"}</h1>
+          <p className="mt-2 text-ink-3">{claim ? "Everything you have built so far is kept. Research, leads and drafts need no account; sending does." : "Free and local-first. Set up in a minute."}</p>
           <div className="mt-8"><Suspense><AuthForm mode="sign-up" /></Suspense></div>
           <p className="mt-6 text-sm text-ink-3"><>Have an account? <Link className="text-accent hover:underline" href="/sign-in">Sign in</Link></></p>
         </div>

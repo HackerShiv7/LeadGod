@@ -8,8 +8,8 @@ import { ALL_ITEMS } from "./nav-config";
 
 type Co = { id: string; name: string };
 
-export function Shell({ name, companies, activeId, userName, switchCompany, signOut, children }: {
-  name: string; companies: Co[]; activeId: string | null; userName: string;
+export function Shell({ name, companies, activeId, userName, isGuest, switchCompany, signOut, children }: {
+  name: string; companies: Co[]; activeId: string | null; userName: string; isGuest: boolean;
   switchCompany: (fd: FormData) => Promise<void>; signOut: () => Promise<void>; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -42,6 +42,7 @@ export function Shell({ name, companies, activeId, userName, switchCompany, sign
             {rest.length > 0 && <><ChevronRight className="h-3.5 w-3.5" /><span className="font-medium capitalize text-fg">{rest[rest.length - 1].length > 20 ? "Details" : rest[rest.length - 1].replace(/-/g, " ")}</span></>}
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            {isGuest && <Link href="/sign-up?claim=1" className="hidden h-9 items-center rounded-lg bg-accent px-3 text-sm font-medium text-white hover:opacity-90 sm:flex">Create account</Link>}
             {companies.length > 0 && (
               <form action={switchCompany}>
                 <label className="sr-only" htmlFor="co-switch">Active company</label>

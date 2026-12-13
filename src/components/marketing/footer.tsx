@@ -1,10 +1,11 @@
+import { LINK_SIGN_IN, LINK_SIGN_UP } from "@/lib/site-links";
 import Link from "next/link";
 import { Logo } from "./nav";
 
 const cols = [
   ["Product", [["Discovery", "#features"], ["Signals", "#features"], ["Outreach", "#features"], ["Autopilot", "#autopilot"], ["Analytics", "#analytics"]]],
   ["Resources", [["Documentation", "/docs"], ["How it works", "#how"], ["Pricing", "#pricing"], ["FAQ", "#faq"]]],
-  ["Account", [["Sign in", "/sign-in"], ["Get started", "/sign-up"]]],
+  ["Account", [["Sign in", LINK_SIGN_IN], ["Get started", LINK_SIGN_UP]]],
 ] as const;
 
 export function Footer({ name }: { name: string }) {

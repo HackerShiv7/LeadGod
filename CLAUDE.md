@@ -33,7 +33,7 @@ Verified: typecheck clean, 60/60 tests, production build, live OSM + website che
 
 Not verified (no credentials): Gmail/Microsoft OAuth, SMTP/IMAP, Exa, AI-model mode, worker run in production, light mode visuals.
 
-Agent pipeline (Explee-style, URL first, fully automatic; 7 steps persisted in `agent_runs`): `src/lib/research/{site,strategy,agents}.ts`, sources OpenStreetMap + Wikidata (`discovery/wikidata.ts`), public preview at `/start`, in-app page `/app/pipeline`, top-of-page URL bar `components/marketing/url-bar.tsx`. Product name is LeadGod.
+Agent pipeline (Explee-style, URL first, fully automatic; 7 steps persisted in `agent_runs`): `src/lib/research/{site,strategy,agents}.ts`, sources OpenStreetMap + Wikidata (`discovery/wikidata.ts`), public preview at `/start`, in-app page `/app/pipeline`, top-of-page URL bar `components/marketing/url-bar.tsx`. Guests: `/api/start` makes a guest user (`users.isGuest`, `lib/auth/guest.ts`); sending paths call `requireAccount` and sign-up while a guest upgrades the same user in place. Product name is LeadGod.
 
 Notes: `scripts/seed.ts` was dropped on purpose (no fake data); use demo discovery in the UI. `scripts/live-check.ts` is a manual tool.
 
