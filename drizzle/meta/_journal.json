@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797144772116,
+      "tag": "0000_worthless_carlie_cooper",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797148090831,
+      "tag": "0001_dear_titanium_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797149677447,
+      "tag": "0002_black_steve_rogers",
+      "breakpoints": true
+    }
+  ]
+}

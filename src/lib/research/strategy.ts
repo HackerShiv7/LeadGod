@@ -1,0 +1,107 @@
+import { z } from "zod";
+import { aiEnabled, generateJson, untrusted } from "@/lib/ai/provider";
+import type { SiteRead } from "./site";
+
+// ───────── market research ─────────
+
+export type Research = { description: string; productsServices: string; painPoints: string; usps: string; competitors: string; industriesMentioned: string[]; by: "ai" | "heuristic" };
+
+const INDUSTRIES: [string, RegExp][] = [
+  ["dental clinic", /dent(al|ist)/gi], ["restaurant", /restaurant|café|cafe\b|catering/gi], ["law firm", /law firm|attorney|legal services/gi],
+  ["real estate agency", /real estate|realtor|property manag/gi], ["gym", /\bgym\b|fitness|personal train/gi], ["hair salon", /salon|barber/gi],
+  ["accounting firm", /accountant|accounting|bookkeep|tax prep/gi], ["plumber", /plumb|hvac|electrician/gi], ["auto repair shop", /auto repair|mechanic|car dealer/gi],
+  ["medical clinic", /clinic|physician|medical practice|healthcare provider/gi], ["marketing agency", /marketing agency|digital marketing|\bseo\b/gi],
+  ["construction company", /construction|contractor|roofing/gi], ["school", /\bschools?\b|tutoring|education provider/gi], ["hotel", /\bhotels?\b|hospitality|lodging/gi],
+  ["veterinary clinic", /veterinar|\bvets?\b|pet care/gi], ["retail store", /retail|boutique/gi],
+];
+export const industriesIn = (text: string) =>
+  INDUSTRIES.map(([n, re]) => [n, (text.match(re) ?? []).length] as const).filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).map(([n]) => n).slice(0, 3);
+
+const researchSchema = z.object({
+  description: z.string().max(500), productsServices: z.string().max(400), painPoints: z.string().max(500), usps: z.string().max(400),
+  competitors: z.string().max(300), industriesMentioned: z.array(z.string()).max(5),
+});
+
+/** Without a meta description: the first real sentence of the page text (not a nav heading like "Contact Us"). */
+const GENERIC = /^(home|contact|about|menu|login|sign|register|courses?|services?|gallery|blog|news|faq)\b/i;
+function firstSentence(site: SiteRead) {
+  const sentence = site.text.split(/(?<=[.!?])\s+/).find((x) => x.length >= 50 && x.length <= 260 && !GENERIC.test(x));
+  if (sentence) return sentence.trim();
+  return site.headings.find((h) => h.length >= 25 && !GENERIC.test(h) && h.toLowerCase() !== site.name.toLowerCase()) ?? "";
+}
+
+export async function researchMarket(site: SiteRead): Promise<Research> {
+  if (aiEnabled() && site.ok) {
+    try {
+      const { data } = await generateJson({
+        name: "market_research", schema: researchSchema, temperature: 0.2,
+        system: "You are a B2B market research analyst. From the company's own website text, summarise what it sells, the customer pain points it addresses, what differentiates it, and the market it sits in. Use only what the text supports. Name competitors only if the text mentions them; otherwise return an empty string. Plain text, no markdown.",
+        user: `Website ${site.domain}\nTitle: ${site.title}\nMeta: ${site.description}\nKeywords: ${site.keywords.join(", ")}\n${untrusted("website", site.text, 7000)}`,
+      });
+      return { ...data, by: "ai" };
+    } catch { /* fall through to the deterministic summary */ }
+  }
+  return {
+    description: site.description || firstSentence(site),
+    productsServices: site.headings.filter((h) => !/^(home|contact|about|menu)/i.test(h)).slice(0, 4).join("; "),
+    painPoints: "", usps: "", competitors: "", industriesMentioned: industriesIn(site.text), by: "heuristic",
+  };
+}
+
+// ───────── campaign segments, ICP, competitors ─────────
+
+export type Segment = { name: string; industry: string; rationale: string; keywords: string[] };
+export type Strategy = { segments: Segment[]; icp: string; titles: string[]; exclusions: string[]; competitors: string[]; by: "ai" | "heuristic" };
+
+const strategySchema = z.object({
+  icp: z.string().max(500),
+  titles: z.array(z.string()).max(5),
+  exclusions: z.array(z.string()).max(4),
+  competitors: z.array(z.string()).max(6),
+  segments: z.array(z.object({ name: z.string().max(40), industry: z.string().max(40), rationale: z.string().max(200), keywords: z.array(z.string()).max(5) })).min(1).max(5),
+});
+
+/** Themes found on a site → the kinds of local business that typically buy this sort of thing. Used only without an AI key. */
+const THEMES: { re: RegExp; label: string; segments: [string, string][] }[] = [
+  { re: /cyber|security|pentest|hacking|infosec/i, label: "security", segments: [["Colleges and universities", "college"], ["IT and software companies", "software company"]] },
+  { re: /course|training|bootcamp|curriculum|certification|academy|workshop/i, label: "training", segments: [["Schools", "school"], ["Colleges and universities", "college"], ["Companies", "software company"]] },
+  { re: /booking|appointment|scheduling|reservation/i, label: "booking", segments: [["Dental clinics", "dental clinic"], ["Hair salons", "hair salon"], ["Gyms", "gym"]] },
+  { re: /crm|lead generation|outreach|prospect|sales (team|automation)/i, label: "sales", segments: [["Marketing agencies", "marketing agency"], ["Real estate agencies", "real estate agency"], ["Insurance agencies", "insurance agency"]] },
+  { re: /accounting|bookkeep|invoice|payroll|tax/i, label: "finance", segments: [["Accounting firms", "accountant"], ["Law firms", "law firm"]] },
+  { re: /restaurant|menu|catering|food service|point of sale/i, label: "food", segments: [["Restaurants", "restaurant"], ["Cafes", "cafe"], ["Bakeries", "bakery"]] },
+  { re: /cleaning|janitorial|facility|maintenance/i, label: "facilities", segments: [["Hotels", "hotel"], ["Gyms", "gym"], ["Clinics", "clinic"]] },
+  { re: /web design|seo|branding|advertis|marketing/i, label: "marketing", segments: [["Restaurants", "restaurant"], ["Dental clinics", "dental clinic"], ["Law firms", "law firm"]] },
+  { re: /real estate|property|mortgage/i, label: "real estate", segments: [["Real estate agencies", "real estate agency"], ["Insurance agencies", "insurance agency"]] },
+  { re: /health|wellness|patient|medical|therapy/i, label: "health", segments: [["Clinics", "clinic"], ["Dental clinics", "dental clinic"], ["Pharmacies", "pharmacy"]] },
+  { re: /fitness|workout|nutrition|yoga/i, label: "fitness", segments: [["Gyms", "gym"], ["Yoga studios", "yoga"]] },
+  { re: /legal|compliance|contract|attorney/i, label: "legal", segments: [["Law firms", "law firm"], ["Accounting firms", "accountant"]] },
+  { re: /recruit|talent|workforce|\bhr\b/i, label: "hr", segments: [["Software companies", "software company"], ["Marketing agencies", "marketing agency"]] },
+];
+
+const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+export async function planStrategy(site: SiteRead, r: Research, location: string, wantedIndustry = ""): Promise<Strategy> {
+  if (wantedIndustry) {
+    return { by: "heuristic", segments: [{ name: titleCase(wantedIndustry), industry: wantedIndustry, rationale: "You asked for this target.", keywords: [] }], icp: `${wantedIndustry} businesses${location ? ` in ${location}` : ""}`, titles: ["Owner", "Manager", "Director"], exclusions: [], competitors: [] };
+  }
+  if (aiEnabled() && site.ok) {
+    try {
+      const { data } = await generateJson({
+        name: "go_to_market", schema: strategySchema, temperature: 0.3,
+        system: "You are a B2B go-to-market strategist. Given a seller, propose 3 to 5 distinct customer segments, each becoming its own outbound campaign. For each: a short name, `industry` = a plain real-world business type that exists as local business listings (e.g. 'dental clinic', 'college', 'software company'), a one-sentence rationale, and 2-5 search keywords. Also give the ideal customer profile in two sentences, the decision-maker job titles to reach, exclusions that would waste outreach, and up to 6 likely direct competitors (mark nothing as certain; these are suggestions). Base everything on the seller's information; never invent facts about the seller.",
+        user: [`Seller: ${site.name} (${site.domain})`, `Offer: ${r.productsServices || r.description}`, `Pain points: ${r.painPoints}`, `Keywords from the site: ${site.keywords.join(", ")}`, `Where they operate: ${location || "unknown"}`, `Competitors named on the site: ${r.competitors || "none"}`].join("\n"),
+      });
+      return { ...data, by: "ai" };
+    } catch { /* fall through to templates */ }
+  }
+  const seen = new Set<string>();
+  const segments: Segment[] = [];
+  const push = (name: string, industry: string, rationale: string) => { if (!seen.has(industry) && segments.length < 4) { seen.add(industry); segments.push({ name, industry, rationale, keywords: [] }); } };
+  for (const ind of r.industriesMentioned) push(titleCase(ind) + "s", ind, "Your website mentions this kind of business.");
+  const hay = `${site.keywords.join(" ")} ${site.headings.join(" ")} ${site.description} ${site.text.slice(0, 3000)}`;
+  for (const t of THEMES) if (t.re.test(hay)) for (const [n, i] of t.segments) push(n, i, `Template: sites about ${t.label} usually sell to these.`);
+  return {
+    by: "heuristic", segments, icp: segments.length ? `${segments.map((s) => s.name.toLowerCase()).join(", ")}${location ? ` in ${location}` : ""} that could use: ${r.productsServices || r.description || (site.keywords.slice(0, 3).join(", ") || site.name)}`.slice(0, 480) : "",
+    titles: ["Owner", "Founder", "Managing Director"], exclusions: [], competitors: r.competitors ? r.competitors.split(/[,;]/).map((x) => x.trim()).filter(Boolean) : [],
+  };
+}

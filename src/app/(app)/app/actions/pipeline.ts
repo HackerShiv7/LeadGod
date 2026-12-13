@@ -1,0 +1,24 @@
+"use server";
+import { after } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { run, str } from "@/lib/app/action-utils";
+import { assertPublicUrl } from "@/lib/core/safe-fetch";
+import { runAgentPipeline, startRun } from "@/lib/research/agents";
+
+export async function runPipeline(fd: FormData) {
+  return run("/app/pipeline", async ({ ws, company }) => {
+    if (!company) throw new Error("Create a company first.");
+    const location = str(fd, "location").slice(0, 120);
+    let bookingUrl = str(fd, "bookingUrl").slice(0, 300);
+    if (bookingUrl) {
+      if (!/^https?:\/\//i.test(bookingUrl)) bookingUrl = `https://${bookingUrl}`;
+      try { await assertPublicUrl(bookingUrl); } catch { throw new Error("That booking link doesn't look like a public web address."); }
+    }
+    const [active] = await db.select().from(schema.agentRuns).where(and(eq(schema.agentRuns.companyId, company.id), eq(schema.agentRuns.status, "running")));
+    if (active && Date.now() - active.createdAt.getTime() < 10 * 60_000) throw new Error("The agents are already running for this company.");
+    const r = await startRun(ws, company.id, { location, bookingUrl, industry: str(fd, "industry").slice(0, 80) });
+    after(() => runAgentPipeline(r.id).catch(() => {}));
+    return { msg: "The agents are on it. This page updates as each step finishes." };
+  });
+}

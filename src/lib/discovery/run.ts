@@ -1,0 +1,122 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { activity, audit, recordUsage } from "@/lib/core/log";
+import { domainOf, mapPool, normalizeUrl } from "@/lib/utils";
+import { planQueries } from "./queries";
+import { searchOsm } from "./osm";
+import { searchWikidata } from "./wikidata";
+import { exaCostCents, searchExa } from "./exa";
+import { demoCandidates } from "./demo";
+import { features } from "@/lib/core/env";
+import { processLead } from "@/lib/pipeline/process";
+import type { PlannedQuery } from "./types";
+
+export type Provider = PlannedQuery["provider"];
+const PER_QUERY = 15;
+
+export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : true);
+
+/** Create a job and its planned queries. Paid providers wait for approval. */
+export async function createDiscoveryJob(opts: {
+  workspaceId: string; companyId: string; briefId?: string | null; kind: "brief" | "exploration" | "manual"; provider: Provider; actor: { type: "user" | "system" | "autopilot"; id?: string };
+}) {
+  const { workspaceId: ws, companyId } = opts;
+  const [company] = await db.select().from(schema.companies).where(and(eq(schema.companies.id, companyId), eq(schema.companies.workspaceId, ws)));
+  if (!company) throw new Error("Company not found");
+  if (!company.systemEnabled) throw new Error("This company's master switch is off.");
+  const [profile] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, companyId));
+  const [brief] = opts.briefId ? await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.id, opts.briefId), eq(schema.leadBriefs.workspaceId, ws))) : [];
+  if (opts.provider === "exa" && !features.exa()) throw new Error("EXA_API_KEY is not set. Add it in .env or choose OpenStreetMap.");
+
+  const past = await db.select({ q: schema.searchQueries.query }).from(schema.searchQueries).where(and(eq(schema.searchQueries.companyId, companyId), eq(schema.searchQueries.provider, opts.provider)));
+  const plans = await planQueries({ company, profile, brief: brief ?? null, provider: opts.provider, exploration: opts.kind === "exploration", avoid: opts.kind === "exploration" ? past.map((p) => p.q) : [] });
+  if (!plans.length) throw new Error("No searches could be planned. Add target industries and a location to the company profile or brief.");
+
+  const estimate = opts.provider === "exa" ? exaCostCents(plans.length) : 0;
+  const [job] = await db.insert(schema.discoveryJobs).values({
+    workspaceId: ws, companyId, briefId: brief?.id ?? null, kind: opts.kind, provider: opts.provider,
+    status: estimate > 0 ? "awaiting_approval" : "pending", estimatedCostCents: estimate,
+    log: [`Planned ${plans.length} search(es) via ${opts.provider}${estimate ? `, estimated cost ${(estimate / 100).toFixed(2)} USD` : " (free)"}`],
+  }).returning();
+  await db.insert(schema.searchQueries).values(plans.map((p) => ({ ...p, workspaceId: ws, companyId, jobId: job.id, briefId: brief?.id ?? null })));
+  if (brief) await db.update(schema.leadBriefs).set({ status: estimate > 0 ? "awaiting_approval" : "queued" }).where(eq(schema.leadBriefs.id, brief.id));
+  await audit(ws, opts.actor, "discovery.job_created", { type: "discovery_job", id: job.id }, { provider: opts.provider, estimateCents: estimate, kind: opts.kind });
+  return job;
+}
+
+export async function approveJob(ws: string, jobId: string, userId: string) {
+  const [job] = await db.update(schema.discoveryJobs).set({ status: "pending", approvedAt: new Date(), approvedBy: userId })
+    .where(and(eq(schema.discoveryJobs.id, jobId), eq(schema.discoveryJobs.workspaceId, ws), eq(schema.discoveryJobs.status, "awaiting_approval"))).returning();
+  if (job) await audit(ws, { type: "user", id: userId }, "discovery.job_approved", { type: "discovery_job", id: jobId }, { costCents: job.estimatedCostCents });
+  return job ?? null;
+}
+
+const push = async (jobId: string, line: string) =>
+  db.update(schema.discoveryJobs).set({ log: sql`json_insert(${schema.discoveryJobs.log}, '$[#]', ${`${new Date().toISOString().slice(11, 19)} ${line}`})` }).where(eq(schema.discoveryJobs.id, jobId));
+
+/** Execute a pending job: search → dedupe → store with provenance → analyse new leads. */
+export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}) {
+  const [job] = await db.update(schema.discoveryJobs).set({ status: "running", startedAt: new Date() })
+    .where(and(eq(schema.discoveryJobs.id, jobId), eq(schema.discoveryJobs.status, "pending"))).returning();
+  if (!job) return null; // not pending: awaiting approval, already running or finished (idempotent)
+  const ws = job.workspaceId;
+  const queries = await db.select().from(schema.searchQueries).where(eq(schema.searchQueries.jobId, jobId));
+  const [brief] = job.briefId ? await db.select().from(schema.leadBriefs).where(eq(schema.leadBriefs.id, job.briefId)) : [];
+  if (brief) await db.update(schema.leadBriefs).set({ status: "running" }).where(eq(schema.leadBriefs.id, brief.id));
+
+  let found = 0, added = 0, cost = 0;
+  const newIds: string[] = [];
+  const errors: string[] = [];
+  try {
+    for (const q of queries) {
+      await db.update(schema.searchQueries).set({ status: "running" }).where(eq(schema.searchQueries.id, q.id));
+      try {
+        const industry = String(q.params.industry ?? q.query);
+        const location = String(q.params.location ?? "");
+        let isDemo = false;
+        let list;
+        if (q.provider === "osm") list = await searchOsm({ industry, location, limit: PER_QUERY });
+        else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: PER_QUERY });
+        else if (q.provider === "exa") { list = await searchExa(q.query, PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
+        else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
+        found += list.length;
+        let newForQuery = 0;
+        for (const c of list) {
+          const domain = domainOf(c.website);
+          const [dupe] = await db.select({ id: schema.discoveredCompanies.id }).from(schema.discoveredCompanies)
+            .where(and(eq(schema.discoveredCompanies.companyId, job.companyId), sql`(${schema.discoveredCompanies.source} = ${q.provider} AND ${schema.discoveredCompanies.sourceRef} = ${c.sourceRef}) OR (${domain} IS NOT NULL AND ${schema.discoveredCompanies.domain} = ${domain})`)).limit(1);
+          if (dupe) { await db.update(schema.discoveredCompanies).set({ lastSeenAt: new Date() }).where(eq(schema.discoveredCompanies.id, dupe.id)); continue; }
+          const [row] = await db.insert(schema.discoveredCompanies).values({
+            workspaceId: ws, companyId: job.companyId, briefId: job.briefId, name: c.name, domain, website: c.website ? normalizeUrl(c.website) : null,
+            phone: c.phone, address: c.address, city: c.city, region: c.region, country: c.country, lat: c.lat, lon: c.lon, industry: c.industry, description: c.description,
+            source: q.provider, sourceRef: c.sourceRef, sourceUrl: c.sourceUrl, isDemo, jobId, queryId: q.id, lastSeenAt: new Date(),
+          }).onConflictDoNothing().returning({ id: schema.discoveredCompanies.id });
+          if (row) { newIds.push(row.id); newForQuery++; added++; }
+        }
+        await db.update(schema.searchQueries).set({ status: "completed", resultsCount: list.length }).where(eq(schema.searchQueries.id, q.id));
+        await push(jobId, `"${q.query}": ${list.length} result(s), ${newForQuery} new`);
+      } catch (e) {
+        errors.push(`${q.query}: ${(e as Error).message}`);
+        await db.update(schema.searchQueries).set({ status: "failed" }).where(eq(schema.searchQueries.id, q.id));
+        await push(jobId, `"${q.query}" failed: ${(e as Error).message}`);
+      }
+    }
+    const allFailed = errors.length === queries.length;
+    await db.update(schema.discoveryJobs).set({ status: allFailed ? "failed" : "completed", resultsCount: found, newCount: added, actualCostCents: cost, error: errors.join(" | ") || null, finishedAt: new Date() }).where(eq(schema.discoveryJobs.id, jobId));
+    if (brief) await db.update(schema.leadBriefs).set({ status: allFailed ? "failed" : "completed", lastRunAt: new Date() }).where(eq(schema.leadBriefs.id, brief.id));
+    await activity(ws, "discovery.completed", `Discovery ${allFailed ? "failed" : "finished"}: ${added} new lead(s) from ${found} result(s)`, { companyId: job.companyId, entityType: "discovery_job", entityId: jobId, meta: { found, added, provider: job.provider } });
+  } catch (e) {
+    await db.update(schema.discoveryJobs).set({ status: "failed", error: (e as Error).message, finishedAt: new Date() }).where(eq(schema.discoveryJobs.id, jobId));
+    throw e;
+  }
+
+  if (opts.analyze !== false) {
+    const cap = brief?.dailyLeadTarget ?? 10;
+    // Different sites, so analysing a few at once is polite and several times faster than one by one.
+    await mapPool(newIds.slice(0, cap), 4, (id) => processLead(id), (e) => { void push(jobId, `Analysis failed for a lead: ${(e as Error).message}`); });
+    if (newIds.length) await push(jobId, `Analysed ${Math.min(cap, newIds.length)} lead(s)`);
+  }
+  return { found, added, newIds };
+}
+
+export const pendingJobsFor = (ws: string) => db.select().from(schema.discoveryJobs).where(and(eq(schema.discoveryJobs.workspaceId, ws), inArray(schema.discoveryJobs.status, ["pending", "running"])));

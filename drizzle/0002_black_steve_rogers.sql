@@ -1,0 +1,1 @@
+ALTER TABLE `company_profiles` ADD `keywords` text DEFAULT '[]' NOT NULL;

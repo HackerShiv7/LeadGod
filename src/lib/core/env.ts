@@ -1,0 +1,64 @@
+import { z } from "zod";
+
+/**
+ * Server-only configuration. Never import this from a client component.
+ * Every key is optional except the ones LeadGod can't run without; missing
+ * provider keys switch that provider to clearly labeled demo / disabled mode.
+ */
+const schema = z.object({
+  NODE_ENV: z.string().default("development"),
+  APP_URL: z.string().default("http://localhost:3000"),
+  PRODUCT_NAME: z.string().default("LeadGod"),
+  DATABASE_URL: z.string().default("file:./data/leadpilot.db"),
+  DATABASE_AUTH_TOKEN: z.string().optional(),
+  ENCRYPTION_KEY: z.string().optional(),
+  SESSION_SECRET: z.string().optional(),
+
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_BASE_URL: z.string().default("https://api.openai.com/v1"),
+  OPENAI_MODEL: z.string().default("gpt-4.1-mini"),
+
+  EXA_API_KEY: z.string().optional(),
+  EXA_COST_PER_SEARCH_CENTS: z.coerce.number().default(1),
+  OVERPASS_URL: z.string().default("https://overpass-api.de/api/interpreter"),
+  WIKIDATA_URL: z.string().default("https://query.wikidata.org/sparql"),
+  NOMINATIM_URL: z.string().default("https://nominatim.openstreetmap.org/search"),
+  HTTP_USER_AGENT: z.string().default("LeadGod/0.1 (+https://localhost)"),
+
+  ZEROBOUNCE_API_KEY: z.string().optional(),
+  REOON_API_KEY: z.string().optional(),
+  ENABLE_SMTP_PROBE: z.enum(["true", "false"]).default("false"),
+
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  MICROSOFT_CLIENT_ID: z.string().optional(),
+  MICROSOFT_CLIENT_SECRET: z.string().optional(),
+  MICROSOFT_TENANT: z.string().default("common"),
+
+  /** Mailbox used to send digests (SMTP URL, e.g. smtps://user:pass@smtp.host:465). */
+  DIGEST_SMTP_URL: z.string().optional(),
+  DIGEST_FROM: z.string().optional(),
+  DEMO_MODE: z.enum(["auto", "on", "off"]).default("auto"),
+});
+
+const parsed = schema.parse(process.env);
+
+const DEV_FALLBACK_KEY = "leadpilot-dev-only-key-change-me-0000000000";
+if (parsed.NODE_ENV === "production" && !parsed.ENCRYPTION_KEY) {
+  console.warn("[leadpilot] ENCRYPTION_KEY is not set. Set it before storing real credentials.");
+}
+
+export const env = {
+  ...parsed,
+  ENCRYPTION_KEY: parsed.ENCRYPTION_KEY ?? DEV_FALLBACK_KEY,
+  SESSION_SECRET: parsed.SESSION_SECRET ?? parsed.ENCRYPTION_KEY ?? DEV_FALLBACK_KEY,
+  usingDevKey: !parsed.ENCRYPTION_KEY,
+};
+
+export const features = {
+  ai: () => Boolean(env.OPENAI_API_KEY) && env.DEMO_MODE !== "on",
+  exa: () => Boolean(env.EXA_API_KEY),
+  gmail: () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+  microsoft: () => Boolean(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET),
+  digestMail: () => Boolean(env.DIGEST_SMTP_URL),
+};

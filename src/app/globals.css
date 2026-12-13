@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* App theme: dark by default, light via [data-theme=light] */
+  --bg: 11 13 22; --surface: 17 20 33; --raised: 24 28 45; --line: 38 43 66;
+  --fg: 232 235 245; --muted: 138 147 173;
+  --accent: 124 108 255; --accent-fg: 10 10 25;
+  --ok: 74 211 150; --warn: 242 184 75; --bad: 255 112 124; --info: 112 165 255;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: 246 247 250; --surface: 255 255 255; --raised: 241 243 248; --line: 224 227 236;
+  --fg: 19 22 36; --muted: 104 112 134;
+  --accent: 91 71 245; --accent-fg: 255 255 255;
+  --ok: 18 140 90; --warn: 190 120 10; --bad: 205 55 65; --info: 40 110 220;
+  color-scheme: light;
+}
+
+html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { @apply font-sans; }
+.app-body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
+.marketing-body { background: #F7F4EC; color: #14110F; }
+
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 2px solid rgb(var(--accent, 91 71 245)); outline-offset: 2px; border-radius: 6px; }
+.marketing-body :focus-visible { outline-color: #5B47F5; }
+
+.grain::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.skeleton { background: linear-gradient(90deg, rgb(var(--raised)) 25%, rgb(var(--line)) 50%, rgb(var(--raised)) 75%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; border-radius: 8px; }
+
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
+.reveal.in { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .reveal { opacity: 1; transform: none; }
+}

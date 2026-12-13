@@ -1,0 +1,19 @@
+node_modules
+.next
+data/*.db*
+.env
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+
+# local / tooling
+.claude/
+.claude-launch-tmp
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+out/
+.wrangler/
+.vercel/
