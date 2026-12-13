@@ -1,0 +1,25 @@
+# Production overlay: adds Caddy (automatic HTTPS) in front of the app and stops publishing port 3000.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d  (image is built by GitHub Actions, never on the VM)
+# Set SITE_ADDRESS in .env to your domain (HTTPS) or leave it as :80 for plain HTTP on the server IP.
+services:
+  web:
+    image: ghcr.io/hackershiv7/leadgod:latest
+    pull_policy: always
+    ports: !reset []
+    restart: unless-stopped
+  worker:
+    image: ghcr.io/hackershiv7/leadgod:latest
+    pull_policy: always
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [web]
+volumes:
+  caddy-data:
