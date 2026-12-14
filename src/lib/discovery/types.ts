@@ -11,12 +11,14 @@ export type Candidate = {
   industry?: string | null;
   description?: string | null;
   employeeEstimate?: string | null;
+  /** Business emails listed by the source (for example Overture). They are unverified. */
+  emails?: string[];
   sourceRef: string;
   sourceUrl?: string | null;
 };
 
 export type PlannedQuery = {
-  provider: "osm" | "exa" | "demo" | "wikidata";
+  provider: "osm" | "exa" | "demo" | "wikidata" | "overture";
   query: string;
   params: Record<string, unknown>;
   rationale: string;

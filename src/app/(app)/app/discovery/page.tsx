@@ -47,7 +47,7 @@ export default async function Discovery({ searchParams }: { searchParams: Promis
           <CardHeader title="Start a search" />
           <form action={startDiscovery} className="space-y-4 p-5">
             <Field label="Brief" hint="Leave on exploration to let the AI propose new queries from your profile."><Select name="briefId" defaultValue=""><option value="">Exploration (no brief)</option>{briefs.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
-            <Field label="Source"><Select name="provider" defaultValue="osm"><option value="osm">OpenStreetMap (free, real)</option><option value="wikidata">Wikidata (free, real institutions)</option><option value="exa" disabled={!features.exa()}>Exa (paid){features.exa() ? "" : ": add EXA_API_KEY"}</option><option value="demo">Demo data (fictional)</option></Select></Field>
+            <Field label="Source"><Select name="provider" defaultValue={features.scraper() ? "overture" : "osm"}>{features.scraper() && <option value="overture">Overture Maps (free, 70M+ businesses with websites and emails)</option>}<option value="osm">OpenStreetMap (free, real)</option><option value="wikidata">Wikidata (free, real institutions)</option><option value="exa" disabled={!features.exa()}>Exa (paid){features.exa() ? "" : ": add EXA_API_KEY"}</option><option value="demo">Demo data (fictional)</option></Select></Field>
             <Submit className="w-full"><Sparkles className="h-4 w-4" />Run discovery</Submit>
             <p className="text-xs text-muted">Query planning: {features.ai() ? "AI" : "templates (no AI key)"}. New leads are read for buying signals, matched to decision-makers and verified automatically.</p>
           </form>

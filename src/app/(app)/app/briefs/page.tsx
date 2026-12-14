@@ -44,7 +44,7 @@ export default async function Briefs({ searchParams }: { searchParams: Promise<F
                   )}
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <form action={runBriefNow} className="flex items-center gap-2"><input type="hidden" name="id" value={b.id} />
-                      <Select name="provider" aria-label="Provider" className="h-8 w-44 text-xs"><option value="osm">OpenStreetMap (free)</option><option value="wikidata">Wikidata (free)</option>{features.exa() && <option value="exa">Exa (paid)</option>}<option value="demo">Demo data</option></Select>
+                      <Select name="provider" aria-label="Provider" className="h-8 w-44 text-xs">{features.scraper() && <option value="overture">Overture Maps (free, largest)</option>}<option value="osm">OpenStreetMap (free)</option><option value="wikidata">Wikidata (free)</option>{features.exa() && <option value="exa">Exa (paid)</option>}<option value="demo">Demo data</option></Select>
                       <Submit size="sm"><Play className="h-3.5 w-3.5" />Run now</Submit></form>
                     <form action={archiveBrief} className="ml-auto"><input type="hidden" name="id" value={b.id} /><input type="hidden" name="archive" value={b.archived ? "0" : "1"} /><Submit variant="ghost" size="sm">{b.archived ? "Restore" : "Archive"}</Submit></form>
                   </div>

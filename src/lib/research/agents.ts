@@ -7,6 +7,7 @@ import { createDiscoveryJob, executeJob } from "@/lib/discovery/run";
 import { addContactToCampaign, ensureDraftCampaign } from "@/lib/campaigns/service";
 import { mapPool } from "@/lib/utils";
 import { wikidataSupports } from "@/lib/discovery/wikidata";
+import { overtureSupports } from "@/lib/discovery/overture";
 import { osmSupports } from "@/lib/discovery/queries";
 import { env, features } from "@/lib/core/env";
 import { recordUsage } from "@/lib/core/log";
@@ -39,7 +40,7 @@ export async function startRun(ws: string, companyId: string, input: RunInput) {
 export type SegmentResult = { name: string; industry: string; briefId: string; found: number; qualified: number; campaignId?: string; drafted?: number };
 const first = (s: string) => (s || "").trim();
 /** An audience can be searched now only when public business listings have a category for it. */
-const isFindable = (industry: string) => osmSupports(industry) || wikidataSupports(industry);
+const isFindable = (industry: string) => osmSupports(industry) || wikidataSupports(industry) || overtureSupports(industry);
 
 /**
  * A run lives inside one server process, so a restart (for example a deploy) leaves it "running" forever with later steps pending.
@@ -185,7 +186,7 @@ export async function runAgentPipeline(runId: string) {
     await mapPool(searchable, 3, async (seg) => {
       const brief = await ensureBrief(seg);
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
-      const sources: ("osm" | "wikidata")[] = ["osm", ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
+      const sources: ("overture" | "osm" | "wikidata")[] = [...(overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
       let okSources = 0;
       await Promise.all(sources.map(async (prov) => {
@@ -233,7 +234,7 @@ export async function runAgentPipeline(runId: string) {
     const totalFound = results.reduce((n, x) => n + x.found, 0);
     await set(3, {
       status: totalFound ? "done" : "skipped", by: "public-web", data: { segments: results, provider },
-      detail: totalFound ? `Found ${totalFound} real organisation(s) in OpenStreetMap, Wikidata${webNote.startsWith("Web search added") ? " and the web" : ""}. Each website was read live for buying signals. ${webNote}`.trim() : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
+      detail: totalFound ? `Found ${totalFound} real organisation(s) in Overture Maps, OpenStreetMap, Wikidata${webNote.startsWith("Web search added") ? " and the web" : ""}. Each website was read live for buying signals. ${webNote}`.trim() : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
       items: results.map((x) => `${x.name}: ${x.found} found, ${x.qualified} qualified`),
     });
 

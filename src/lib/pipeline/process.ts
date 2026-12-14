@@ -125,6 +125,19 @@ export async function processLead(leadId: string) {
     }
   }
 
+  // Last resort: a business email listed in a public directory (Overture). It stays RISKY until a provider confirms it.
+  const [haveAny] = await db.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, leadId)).limit(1);
+  if (!haveAny) {
+    const [dir] = await db.select().from(schema.enrichmentRecords).where(and(eq(schema.enrichmentRecords.discoveredCompanyId, leadId), eq(schema.enrichmentRecords.field, "directory_email"))).limit(1);
+    if (dir) {
+      const [row] = await db.insert(schema.contacts).values({ workspaceId: ws, discoveredCompanyId: leadId, fullName: `${lead.name} (team inbox)`, title: "Shared inbox", seniority: "other", contactSource: "Public business directory (Overture Maps)", sourceUrl: dir.sourceUrl, email: dir.value, confidence: 0.4, fitScore: 3, fitReasoning: "No named decision-maker found; using the business email listed in a public directory." }).returning();
+      if (row) {
+        await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: "overture", field: "email_found_risky", value: dir.value, sourceUrl: dir.sourceUrl, confidence: 0.4 });
+        await verifyContact(row.id);
+      }
+    }
+  }
+
   const contacts = await db.select().from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, leadId));
   const best = Math.max(0, ...contacts.map((c) => c.fitScore ?? 0));
   const maxConf = Math.max(0, ...signals.map((s) => s.confidence));

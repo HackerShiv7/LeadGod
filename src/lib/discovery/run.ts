@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { overtureLadder } from "./overture";
 import { keepRelevant } from "./relevance";
 import { db, schema } from "@/lib/db";
 import { activity, audit, recordUsage } from "@/lib/core/log";
@@ -20,7 +21,7 @@ const PER_QUERY = 40;
 /** Exa charges more past 25 results per search, so web searches stay at 25. */
 const EXA_PER_QUERY = 25;
 
-export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : true);
+export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : p === "overture" ? features.scraper() : true);
 
 /** Create a job and its planned queries. Paid providers wait for approval. */
 export async function createDiscoveryJob(opts: {
@@ -107,11 +108,12 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         let isDemo = false;
         let list;
         if (q.provider === "osm") list = await osmLadder(industry, location, PER_QUERY, (s) => push(jobId, s));
+        else if (q.provider === "overture") list = await overtureLadder(industry, location, PER_QUERY, (s) => push(jobId, s));
         else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: PER_QUERY });
         else if (q.provider === "exa") { list = await searchExa(q.query, EXA_PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
         // Web results are only as good as the query, so each one is double-checked against the profession before it is saved.
-        if (q.provider === "exa" && industry) {
+        if ((q.provider === "exa" || q.provider === "overture") && industry) {
           const { kept, dropped } = await keepRelevant(industry, list);
           if (dropped.length) await push(jobId, `Removed ${dropped.length} result(s) that are not a ${industry}: ${dropped.slice(0, 3).map((d) => d.name).join(", ")}${dropped.length > 3 ? "..." : ""}`);
           list = kept;
@@ -128,7 +130,11 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
             phone: c.phone, address: c.address, city: c.city, region: c.region, country: c.country, lat: c.lat, lon: c.lon, industry: c.industry, description: c.description,
             source: q.provider, sourceRef: c.sourceRef, sourceUrl: c.sourceUrl, isDemo, jobId, queryId: q.id, lastSeenAt: new Date(),
           }).onConflictDoNothing().returning({ id: schema.discoveredCompanies.id });
-          if (row) { newIds.push(row.id); newForQuery++; added++; }
+          if (row) {
+            newIds.push(row.id); newForQuery++; added++;
+            // Emails listed by the source are kept as unverified leads for the shared inbox; the site read may find better ones.
+            for (const em of c.emails ?? []) await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: row.id, provider: q.provider, field: "directory_email", value: em, sourceUrl: c.sourceUrl ?? null, confidence: 0.5 });
+          }
         }
         await db.update(schema.searchQueries).set({ status: "completed", resultsCount: list.length }).where(eq(schema.searchQueries.id, q.id));
         await push(jobId, `"${q.query}": ${list.length} result(s), ${newForQuery} new`);

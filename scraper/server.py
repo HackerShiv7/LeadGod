@@ -71,11 +71,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, {"ok": True}) if self.path == "/health" else self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path != "/fetch":
+        if self.path not in ("/fetch", "/places"):
             return self._send(404, {"error": "not found"})
         try:
             n = int(self.headers.get("content-length", "0"))
-            url = str(json.loads(self.rfile.read(min(n, 4096)) or b"{}").get("url", ""))
+            body = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+            if self.path == "/places":
+                from places import places  # imported on first use so /fetch starts fast
+                return self._send(200, places(body.get("bbox") or [], str(body.get("pattern", "")), body.get("limit", 40),
+                                              body.get("min_confidence", 0.4), body.get("country"), bool(body.get("ordered", True))))
+            url = str(body.get("url", ""))
             self._send(200, fetch(url))
         except ValueError as e:
             self._send(400, {"error": str(e)})

@@ -11,7 +11,7 @@ services:
   scraper:
     build: .
     command: ["/opt/scraper/bin/python", "scraper/server.py"]
-    mem_limit: 256m
+    mem_limit: 450m
     restart: unless-stopped
   worker:
     build: .
