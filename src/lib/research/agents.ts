@@ -71,6 +71,9 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
   const set = async (i: number, p: Partial<AgentStep>) => { Object.assign(steps[i], p); await save(); };
   const skipFrom = async (from: number, why: string) => { for (let k = from; k < steps.length; k++) steps[k] = { ...steps[k], status: "skipped", detail: k === from ? why : "Waiting on an earlier step." }; await save("done"); };
   const actor = { type: "system" as const };
+  // A guest preview searches only enough for 30 leads (5 per audience), and never spends web-search budget.
+  const [who] = await db.select({ g: schema.users.isGuest }).from(schema.memberships).innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId)).where(eq(schema.memberships.workspaceId, ws)).limit(1);
+  const isGuest = Boolean(who?.g);
 
   const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, companyId));
   const [profile] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, companyId));
@@ -119,7 +122,10 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     // Sites rarely name their rivals, so the keywords are searched on Google: your city first, then state, then country.
     if (features.webSearch() || features.exa()) {
       await set(1, { status: "running", detail: "Searching for competitors, nearest first" });
-      const cs = await findCompetitors({ keywords: keywords.length ? keywords : strat.searches, location, ownDomain: site.domain, sellerSummary: `${site.name}: ${r.productsServices || r.description}`.slice(0, 400) });
+      // Keywords the user removed while the agents ran are dropped here: the profile holds the current list.
+      const [live] = await db.select({ k: schema.companyProfiles.keywords }).from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, companyId));
+      const kept = live ? keywords.filter((k) => live.k.includes(k)) : keywords;
+      const cs = await findCompetitors({ keywords: kept.length ? kept : strat.searches, location, ownDomain: site.domain, sellerSummary: `${site.name}: ${r.productsServices || r.description}`.slice(0, 400) });
       if (cs.competitors.length) {
         if (cs.exaSearches) await recordUsage(ws, "exa", "competitor_search", exaCostCents(cs.exaSearches), cs.exaSearches, runId);
         if (!first(profile.competitors)) await db.update(schema.companyProfiles).set({ competitors: cs.competitors.map((c) => c.name).join(", ").slice(0, 600) }).where(eq(schema.companyProfiles.companyId, companyId));
@@ -182,7 +188,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       const [brief] = existing ? [existing] : await db.insert(schema.leadBriefs).values({
         workspaceId: ws, companyId, name: bname, description: `Find ${seg.name.toLowerCase()} in ${location}. ${seg.rationale}`.slice(0, 400),
         targetLocation: location, targetIndustry: seg.industry, companySize: (seg.companySize ?? "").slice(0, 40),
-        leadRequirements: [...(seg.criteria ?? []).map((c) => `must: ${c}`), ...(seg.avoid ?? []).map((a) => `not a fit: ${a}`)].join("; ").slice(0, 500), executionMode: "RUN_NOW", status: "queued", dailyLeadTarget: 20,
+        leadRequirements: [...(seg.criteria ?? []).map((c) => `must: ${c}`), ...(seg.avoid ?? []).map((a) => `not a fit: ${a}`)].join("; ").slice(0, 500), executionMode: "RUN_NOW", status: "queued", dailyLeadTarget: isGuest ? 5 : 20,
       }).returning();
       return brief;
     };
@@ -190,10 +196,10 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, briefId));
       return { found: Number(c.total), qualified: Number(c.q) };
     };
-    await mapPool(searchable, 3, async (seg) => {
+    await mapPool(searchable, 6, async (seg) => {
       const brief = await ensureBrief(seg);
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
-      const sources: ("overture" | "osm" | "wikidata")[] = [...(overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
+      const sources: ("overture" | "osm" | "wikidata" | "serper")[] = [...(features.webSearch() ? ["serper" as const] : []), ...(overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
       let okSources = 0;
       await Promise.all(sources.map(async (prov) => {
@@ -217,7 +223,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     // Too few for the area? Widen with web search (Exa) across the country, the continent and then the world, within a daily spending cap.
     const WANT = 100;
     let webNote = "";
-    if (results.reduce((n, x) => n + x.found, 0) < WANT && features.exa()) {
+    if (!isGuest && results.reduce((n, x) => n + x.found, 0) < WANT && features.exa()) {
       const [spent] = await db.select({ c: sql<number>`coalesce(sum(${schema.providerUsage.costCents}),0)` }).from(schema.providerUsage).where(and(eq(schema.providerUsage.provider, "exa"), gt(schema.providerUsage.createdAt, new Date(Date.now() - 24 * 3600_000))));
       if (Number(spent.c) < env.EXA_DAILY_CAP_CENTS) {
         await set(3, { detail: "Fewer than 100 so far: widening with web search across your country, continent and the world" });

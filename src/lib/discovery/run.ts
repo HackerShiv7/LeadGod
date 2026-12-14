@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { overtureLadder } from "./overture";
+import { serperLadder } from "./serper";
 import { keepRelevant } from "./relevance";
 import { db, schema } from "@/lib/db";
 import { activity, audit, recordUsage } from "@/lib/core/log";
@@ -21,7 +22,7 @@ const PER_QUERY = 40;
 /** Exa charges more past 25 results per search, so web searches stay at 25. */
 const EXA_PER_QUERY = 25;
 
-export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : p === "overture" ? features.scraper() : true);
+export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : p === "overture" ? features.scraper() : p === "serper" ? features.webSearch() : true);
 
 /** Create a job and its planned queries. Paid providers wait for approval. */
 export async function createDiscoveryJob(opts: {
@@ -96,6 +97,9 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
   const [brief] = job.briefId ? await db.select().from(schema.leadBriefs).where(eq(schema.leadBriefs.id, job.briefId)) : [];
   if (brief) await db.update(schema.leadBriefs).set({ status: "running" }).where(eq(schema.leadBriefs.id, brief.id));
 
+  // A guest preview needs only a handful per audience (the brief's daily target is small): search and save just that many.
+  const small = Boolean(brief && brief.dailyLeadTarget <= 6);
+  const perQuery = small && brief ? brief.dailyLeadTarget + 2 : PER_QUERY;
   let found = 0, added = 0, cost = 0;
   const newIds: string[] = [];
   const errors: string[] = [];
@@ -107,13 +111,14 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         const location = String(q.params.location ?? "");
         let isDemo = false;
         let list;
-        if (q.provider === "osm") list = await osmLadder(industry, location, PER_QUERY, (s) => push(jobId, s));
-        else if (q.provider === "overture") list = await overtureLadder(industry, location, PER_QUERY, (s) => push(jobId, s));
-        else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: PER_QUERY });
+        if (q.provider === "osm") list = await osmLadder(industry, location, perQuery, (s) => push(jobId, s));
+        else if (q.provider === "overture") list = await overtureLadder(industry, location, perQuery, (s) => push(jobId, s));
+        else if (q.provider === "serper") list = await serperLadder(industry, location, perQuery, (s) => push(jobId, s));
+        else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: perQuery });
         else if (q.provider === "exa") { list = await searchExa(q.query, EXA_PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
         // Web results are only as good as the query, so each one is double-checked against the profession before it is saved.
-        if ((q.provider === "exa" || q.provider === "overture") && industry) {
+        if ((q.provider === "exa" || q.provider === "overture" || q.provider === "serper") && industry) {
           const { kept, dropped } = await keepRelevant(industry, list, [brief?.leadRequirements, brief?.companySize ? `typical size ${brief.companySize}` : ""].filter(Boolean).join("; "));
           if (dropped.length) await push(jobId, `Removed ${dropped.length} result(s) that are not a ${industry}: ${dropped.slice(0, 3).map((d) => d.name).join(", ")}${dropped.length > 3 ? "..." : ""}`);
           list = kept;
@@ -121,6 +126,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         found += list.length;
         let newForQuery = 0;
         for (const c of list) {
+          if (small && brief) { const [n] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id)); if (Number(n.n) >= perQuery) break; }
           const domain = domainOf(c.website);
           const [dupe] = await db.select({ id: schema.discoveredCompanies.id }).from(schema.discoveredCompanies)
             .where(and(eq(schema.discoveredCompanies.companyId, job.companyId), sql`(${schema.discoveredCompanies.source} = ${q.provider} AND ${schema.discoveredCompanies.sourceRef} = ${c.sourceRef}) OR (${domain} IS NOT NULL AND ${schema.discoveredCompanies.domain} = ${domain})`)).limit(1);

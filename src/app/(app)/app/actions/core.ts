@@ -107,7 +107,7 @@ export async function runBriefNow(fd: FormData) {
     const id = str(fd, "id");
     const [b] = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.id, id), eq(schema.leadBriefs.workspaceId, ws)));
     if (!b) throw new Error("Brief not found.");
-    const provider = (["osm", "wikidata", "exa", "demo", "overture"].includes(str(fd, "provider")) ? str(fd, "provider") : "osm") as Provider;
+    const provider = (["osm", "wikidata", "exa", "demo", "overture", "serper"].includes(str(fd, "provider")) ? str(fd, "provider") : "osm") as Provider;
     const job = await createDiscoveryJob({ workspaceId: ws, companyId: b.companyId, briefId: id, kind: "brief", provider, actor: { type: "user", id: session.user.id } });
     if (job.status === "awaiting_approval") return { msg: `This search costs about $${(job.estimatedCostCents / 100).toFixed(2)}. Approve it in Lead Discovery to run it.`, to: "/app/discovery" };
     after(() => executeJob(job.id).catch(() => {}));
@@ -126,7 +126,7 @@ export async function archiveBrief(fd: FormData) {
 export async function startDiscovery(fd: FormData) {
   return run("/app/discovery", async ({ ws, session, company }) => {
     if (!company) throw new Error("Create a company first.");
-    const provider = (["osm", "wikidata", "exa", "demo", "overture"].includes(str(fd, "provider")) ? str(fd, "provider") : "osm") as Provider;
+    const provider = (["osm", "wikidata", "exa", "demo", "overture", "serper"].includes(str(fd, "provider")) ? str(fd, "provider") : "osm") as Provider;
     const briefId = str(fd, "briefId") || null;
     const job = await createDiscoveryJob({ workspaceId: ws, companyId: company.id, briefId, kind: briefId ? "brief" : "exploration", provider, actor: { type: "user", id: session.user.id } });
     if (job.status === "awaiting_approval") return { msg: `Estimated cost $${(job.estimatedCostCents / 100).toFixed(2)}. Review and approve below.` };

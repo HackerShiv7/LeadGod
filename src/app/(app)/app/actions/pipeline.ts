@@ -24,3 +24,15 @@ export async function runPipeline(fd: FormData) {
     return { msg: "The agents are on it. This page updates as each step finishes." };
   });
 }
+
+/** Drops one keyword from the profile. Works while the agents run: the search reads the profile's keywords again before it uses them. */
+export async function removeKeyword(fd: FormData) {
+  return run("/app/pipeline", async ({ ws, company }) => {
+    if (!company) throw new Error("Create a company first.");
+    const kw = str(fd, "keyword").trim();
+    const [p] = await db.select().from(schema.companyProfiles).where(and(eq(schema.companyProfiles.companyId, company.id), eq(schema.companyProfiles.workspaceId, ws)));
+    if (!p) throw new Error("No profile yet.");
+    await db.update(schema.companyProfiles).set({ keywords: p.keywords.filter((k) => k !== kw) }).where(eq(schema.companyProfiles.id, p.id));
+    return { msg: `Removed “${kw}”.` };
+  });
+}

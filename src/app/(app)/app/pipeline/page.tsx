@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Building2, CheckCircle2, Circle, Loader2, Mail, MapPin, MinusCircle, Users, XCircle } from "lucide-react";
 import { db, schema } from "@/lib/db";
 import type { AgentStep } from "@/lib/db/schema";
@@ -10,9 +10,11 @@ import { Submit } from "@/components/app/submit";
 import { Flash, type Flashable } from "@/components/app/flash";
 import { EmailStatus, NoCompany } from "@/components/app/misc";
 import { AutoRefresh } from "@/components/app/auto-refresh";
-import { runPipeline } from "../actions/pipeline";
+import { removeKeyword, runPipeline } from "../actions/pipeline";
 import { STEP_DEFS, type SegmentResult } from "@/lib/research/agents";
 import { cn } from "@/lib/utils";
+import { GuestFeed } from "@/components/app/guest-feed";
+import { maskEmail, maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
 import { CampaignCards, type CampaignCard } from "@/components/app/campaign-cards";
 
 const BY: Record<string, string> = { ai: "AI", heuristic: "Template (AI unavailable)", "public-web": "Public web", demo: "Demo" };
@@ -26,7 +28,8 @@ const Icon = ({ s, className = "h-5 w-5" }: { s: AgentStep["status"]; className?
 const Chips = ({ list }: { list: string[] }) => <div className="mt-2 flex flex-wrap gap-2">{list.map((c) => <span key={c} className="rounded-full bg-accent/15 px-2.5 py-1 text-xs text-accent">{c}</span>)}</div>;
 
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<Flashable & { tab?: string }> }) {
-  const { company } = await appContext();
+  const { company, session } = await appContext();
+  const guest = session.user.isGuest;
   const q = await searchParams;
   if (!company) return <NoCompany />;
   const tab = q.tab === "people" || q.tab === "emails" ? q.tab : "companies";
@@ -39,7 +42,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const segs = ((step("emails")?.data?.segments ?? step("prospects")?.data?.segments ?? []) as SegmentResult[]);
   const briefIds = segs.map((s) => s.briefId);
   const campaignIds = segs.map((s) => s.campaignId).filter((x): x is string => !!x);
-  const keywords = step("read_site")?.chips?.length ? step("read_site")!.chips! : profile?.keywords ?? [];
+  const keywords = profile?.keywords?.length || step("read_site")?.status === "done" ? profile?.keywords ?? [] : step("read_site")?.chips ?? [];
   const place = profile?.targetRegions[0];
   const searches = (step("competitors")?.data?.searches ?? []) as string[];
   const traffic = (step("read_site")?.data?.traffic ?? null) as { rank: number | null } | null;
@@ -51,7 +54,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   }));
 
   const DC = schema.discoveredCompanies;
-  const found = briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(desc(DC.lastSeenAt)).limit(40) : [];
+  const found = briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(...(guest ? [asc(DC.firstDiscoveredAt)] : [desc(DC.lastSeenAt)])).limit(guest ? PREVIEW.total : 40) : [];
   const people = briefIds.length ? await db.select({ c: schema.contacts, l: DC }).from(schema.contacts).innerJoin(DC, eq(DC.id, schema.contacts.discoveredCompanyId)).where(inArray(DC.briefId, briefIds)).limit(40) : [];
   const CL = schema.campaignLeads;
   const drafts = campaignIds.length ? await db.select({ cl: CL, c: schema.contacts, l: DC }).from(CL)
@@ -100,7 +103,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                     {place ? <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1"><MapPin className="h-3.5 w-3.5" />Location: {place}</span> : <span className="rounded-full border border-line px-3 py-1 text-muted">Location: not found</span>}
                     <span className="rounded-full border border-line px-3 py-1 text-muted" title="Tranco ranks the top 1 million sites. It is a popularity rank, not a visit count.">Traffic: {traffic ? (traffic.rank ? `rank #${traffic.rank.toLocaleString("en-US")}` : "not in the top 1M (small)") : "not available"}</span>
                   </div>
-                  {keywords.length > 0 && <div><div className="text-xs font-medium uppercase tracking-wide text-muted">Keywords</div><Chips list={keywords} /></div>}
+                  {keywords.length > 0 && <div><div className="text-xs font-medium uppercase tracking-wide text-muted">Keywords</div><div className="mt-2 flex flex-wrap gap-2">{keywords.map((k) => (<form key={k} action={removeKeyword} className="inline-flex items-center gap-1 rounded-full bg-accent/15 py-1 pl-2.5 pr-1 text-xs text-accent"><input type="hidden" name="keyword" value={k} />{k}<button type="submit" title={`Remove ${k}`} aria-label={`Remove keyword ${k}`} className="grid h-5 w-5 place-items-center rounded-full hover:bg-accent/25">×</button></form>))}</div><p className="mt-1 text-xs text-muted">Remove any keyword that does not fit. Searches use only the keywords that stay.</p></div>}
                   <a href="#adjust" className="inline-block text-sm text-accent hover:underline">Wrong company or country? Fix it →</a>
                 </div>
               )}
@@ -151,14 +154,18 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                   <a key={k} href={tabHref(k)} className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm", tab === k ? "bg-raised font-medium" : "text-muted hover:bg-raised/60")}><I className="h-4 w-4" />{label}<span className="text-xs text-muted">{n}</span></a>
                 ))}
               </div>
-              {tab === "companies" && <ul className="divide-y divide-line">{found.map((l) => (
+              {tab === "companies" && guest && <GuestFeed rows={found.map((l) => ({ id: l.id, name: l.name, website: l.website, city: l.city }))} running={running} />}
+              {tab === "companies" && !guest && <ul className="divide-y divide-line">{found.map((l) => (
                 <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="truncate font-medium">{l.name}</div><div className="truncate text-xs text-muted">{[l.website?.replace(/^https?:\/\//, ""), l.city].filter(Boolean).join(" · ")}</div></div><span className="ml-auto"><Badge>{l.status}</Badge></span></li>
               ))}</ul>}
-              {tab === "people" && <ul className="divide-y divide-line">{people.map(({ c, l }) => (
+              {tab === "people" && <ul className="divide-y divide-line">{people.map(({ c, l }, pi) => guest && tierOf(pi) !== "open" ? (
+                <li key={c.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="font-medium">{tierOf(pi) === "locked" ? "••••••••" : maskText(c.fullName)}</div><div className="truncate text-xs text-muted">{tierOf(pi) === "locked" ? "••••••••" : maskText(l.name)}</div></div></li>
+              ) : (
                 <li key={c.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="font-medium">{c.fullName}</div><div className="truncate text-xs text-muted">{c.title ? `${c.title}, ` : ""}{l.name}</div></div><span className="ml-auto"><EmailStatus s={c.emailStatus} /></span></li>
               ))}</ul>}
-              {tab === "emails" && <div className="divide-y divide-line">{drafts.map(({ cl, c, l }) => {
+              {tab === "emails" && <div className="divide-y divide-line">{drafts.map(({ cl, c, l }, di) => {
                 const m = seqOf.get(cl.id);
+                if (guest && tierOf(di) !== "open") return <div key={cl.id} className="p-4 text-sm text-muted blur-[3px] select-none" aria-hidden>{maskText(c.fullName)} · {maskEmail(c.email)} · Subject hidden</div>;
                 return (
                   <details key={cl.id} className="group p-4">
                     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm"><span className="font-medium">{c.fullName}</span><span className="text-muted">{c.title ? `${c.title}, ` : ""}{l.name}</span><span className="ml-auto"><EmailStatus s={c.emailStatus} /></span></summary>

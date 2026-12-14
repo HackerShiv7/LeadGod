@@ -18,7 +18,7 @@ export type Candidate = {
 };
 
 export type PlannedQuery = {
-  provider: "osm" | "exa" | "demo" | "wikidata" | "overture";
+  provider: "osm" | "exa" | "demo" | "wikidata" | "overture" | "serper";
   query: string;
   params: Record<string, unknown>;
   rationale: string;

@@ -1,9 +1,9 @@
 /**
  * Guest preview rules. A guest sees real results, but only some of them in full:
- * the first 10 are open, the next 10 are partly masked, the rest up to 50 are locked. Everything is decided on the server,
+ * the first 10 are open, the next 10 are partly masked, the rest up to 30 are locked. Everything is decided on the server,
  * so a locked row carries no real value at all (blurring in CSS alone would still send the data to the browser).
  */
-export const PREVIEW = { open: 10, partial: 20, total: 50 } as const;
+export const PREVIEW = { open: 10, partial: 20, total: 30 } as const;
 export type Tier = "open" | "partial" | "locked";
 export const tierOf = (index: number): Tier => (index < PREVIEW.open ? "open" : index < PREVIEW.partial ? "partial" : "locked");
 
