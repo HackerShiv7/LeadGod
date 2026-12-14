@@ -57,6 +57,15 @@ export async function lookupMx(domain: string): Promise<{ host: string | null; h
   }
 }
 
+/** The last time a verification provider refused us (for example a wrong key), so the Email verification page can say so. */
+let providerProblem: { provider: string; message: string; at: number } | null = null;
+export const verificationProviderProblem = () => (providerProblem && Date.now() - providerProblem.at < 6 * 3600_000 ? providerProblem : null);
+const refused = async (provider: string, r: Response) => {
+  const body = (await r.text().catch(() => "")).slice(0, 120).replace(/\s+/g, " ");
+  providerProblem = { provider, message: `HTTP ${r.status} ${body}`.trim(), at: Date.now() };
+  console.warn(`[verify] ${provider} refused the request: ${providerProblem.message}`);
+};
+
 async function externalVerify(email: string): Promise<{ provider: string; status: VerifyStatus; raw: string } | null> {
   try {
     if (env.ZEROBOUNCE_API_KEY) {
@@ -66,6 +75,7 @@ async function externalVerify(email: string): Promise<{ provider: string; status
         const s = j.status ?? "unknown";
         return { provider: "zerobounce", raw: s, status: s === "valid" ? "VERIFIED" : s === "invalid" || s === "spamtrap" || s === "abuse" || s === "do_not_mail" ? "INVALID" : "RISKY" };
       }
+      await refused("ZeroBounce", r);
     }
     if (env.REOON_API_KEY) {
       const r = await fetch(`https://emailverifier.reoon.com/api/v1/verify?${new URLSearchParams({ email, key: env.REOON_API_KEY, mode: "quick" })}`, { signal: AbortSignal.timeout(25_000) });
@@ -74,6 +84,7 @@ async function externalVerify(email: string): Promise<{ provider: string; status
         const s = j.status ?? "unknown";
         return { provider: "reoon", raw: s, status: s === "safe" || s === "valid" ? "VERIFIED" : s === "invalid" || s === "disabled" ? "INVALID" : "RISKY" };
       }
+      await refused("Reoon", r);
     }
   } catch { /* provider outage: fall back to local checks */ }
   return null;

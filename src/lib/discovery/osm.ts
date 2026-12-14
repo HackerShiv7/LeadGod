@@ -60,8 +60,7 @@ export async function searchOsm(opts: { industry: string; location: string; limi
     const box = `${s2},${w2},${n2},${e2}`;
     body = `[out:json][timeout:45];(${tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](${box});nwr["${t.key}"="${t.value}"]["contact:website"](${box});`).join("")});out tags center ${opts.limit * 2};`;
   }
-  const res = await overpassPost(body);
-  const data = (await res.json()) as { elements: { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }[] };
+  const data = await overpassPost(body);
   const out: Candidate[] = [];
   for (const el of data.elements) {
     const t = el.tags ?? {};
@@ -89,15 +88,22 @@ export async function searchOsm(opts: { industry: string; location: string; limi
 }
 
 /** Public Overpass servers (all run the same open data). The configured one is tried first. */
-const mirrors = () => [...new Set([env.OVERPASS_URL, "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"])];
+const OVERPASS_DEFAULT = "https://overpass-api.de/api/interpreter";
+const mirrors = () => [...new Set([
+  // A server the owner configured goes first. The default main server bans addresses that send too much, so it is not first.
+  ...(env.OVERPASS_URL !== OVERPASS_DEFAULT ? [env.OVERPASS_URL] : []),
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter", OVERPASS_DEFAULT,
+  "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+])];
+type OverpassData = { elements: { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }[] };
 
 /**
  * The public Overpass servers are often busy (429/502/504) or slow. Ask the first; if it errors, or has not answered after 9 s,
  * ask the next at the same time and use whichever replies first. The slower requests are cancelled.
  */
-function overpassPost(body: string): Promise<Response> {
+function overpassPost(body: string): Promise<OverpassData> {
   const urls = mirrors();
-  return new Promise<Response>((resolve, reject) => {
+  return new Promise<OverpassData>((resolve, reject) => {
     const ctrls: AbortController[] = [];
     let next = 0, failed = 0, done = false, last = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -116,10 +122,15 @@ function overpassPost(body: string): Promise<Response> {
       ctrls.push(ctrl);
       const kill = setTimeout(() => ctrl.abort(), 50_000);
       fetch(url, { method: "POST", headers: { ...headers(), "content-type": "application/x-www-form-urlencoded" }, body: `data=${encodeURIComponent(body)}`, signal: ctrl.signal })
-        .then((res) => {
+        .then(async (res) => {
           if (done) return;
-          if (res.ok) { done = true; clearTimeout(timer); for (const c of ctrls) if (c !== ctrl) c.abort(); resolve(res); }
-          else { clearTimeout(kill); fail(res.status); }
+          // Some servers answer 200 with an HTML or XML error page, or with a JSON ban notice, so the body must really be map data.
+          let data: OverpassData | null = null;
+          if (res.ok) { try { const j = JSON.parse(await res.text()) as Partial<OverpassData>; if (Array.isArray(j.elements)) data = j as OverpassData; } catch { /* not JSON */ } }
+          clearTimeout(kill);
+          if (done) return;
+          if (data) { done = true; clearTimeout(timer); for (const c of ctrls) if (c !== ctrl) c.abort(); resolve(data); }
+          else fail(res.ok ? 502 : res.status);
         })
         .catch(() => { clearTimeout(kill); fail(0); });
     };

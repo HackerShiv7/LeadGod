@@ -11,6 +11,7 @@ import { Submit } from "@/components/app/submit";
 import { Flash, type Flashable } from "@/components/app/flash";
 import { EmailStatus, NoCompany, Notice, Pagination } from "@/components/app/misc";
 import { env } from "@/lib/core/env";
+import { verificationProviderProblem } from "@/lib/verification/engine";
 import { timeAgo } from "@/lib/utils";
 import { LockedRow, PreviewBanner } from "@/components/app/preview-gate";
 import { maskEmail, maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
@@ -39,6 +40,7 @@ export default async function Verification({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title="Email verification" description="Only VERIFIED addresses are sendable. Verified means: valid syntax, working mail server, and either confirmed by a provider or published by the company itself." />
       <Flash ok={sp.ok} err={sp.err} />
+      {provider && verificationProviderProblem() && <div className="mb-5"><Notice tone="warn">{verificationProviderProblem()!.provider} refused the request ({verificationProviderProblem()!.message}). Check the key in the server .env. Until it works, only addresses published on the company's own site count as verified.</Notice></div>}
       {!provider && <div className="mb-5"><Notice tone="info">No verification provider key is set (ZEROBOUNCE_API_KEY or REOON_API_KEY). Pattern-based guesses stay GUESS and can't be sent to. Addresses published on a company's own site are verified using DNS/MX checks only; mailboxes are not probed.</Notice></div>}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(["VERIFIED", "RISKY", "GUESS", "INVALID"] as const).map((s) => <Link key={s} href={`/app/verification?status=${s}`}><Stat label={s.charAt(0) + s.slice(1).toLowerCase()} value={t[s] ?? 0} /></Link>)}
