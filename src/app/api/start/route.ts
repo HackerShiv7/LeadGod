@@ -5,6 +5,7 @@ import { createSession } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/auth/rate-limit";
 import { env } from "@/lib/core/env";
 import { runAgentPipeline, startRun } from "@/lib/research/agents";
+import { friendlyError } from "@/lib/core/friendly-error";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,8 @@ export async function POST(req: Request) {
   if (!rateLimit(`guest:${ip}`, 5, 60 * 60_000) || !rateLimit("guest:all", 120, 60 * 60_000)) {
     return to(`/start?err=${encodeURIComponent("Too many analyses just now. Please try again in a little while.")}`);
   }
-  try {
+  // One automatic second try: a short database lock or a dropped connection should never reach the visitor.
+  for (let attempt = 0; attempt < 2; attempt++) try {
     const g = await createGuestWorkspace(site, brief);
     await createSession(g.user.id, g.workspace.id, { guest: true });
     (await cookies()).set("lp_company", g.company.id, { path: "/", httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 3600 });
@@ -32,6 +34,9 @@ export async function POST(req: Request) {
     after(() => runAgentPipeline(run.id).catch(() => {}));
     return to("/app/pipeline");
   } catch (e) {
-    return to(`/start?err=${encodeURIComponent((e as Error).message.slice(0, 160))}`);
+    console.error("[start] failed", attempt, e);
+    if (attempt === 1) return to(`/start?err=${encodeURIComponent(friendlyError(e))}`);
+    await new Promise((r) => setTimeout(r, 1500));
   }
+  return to(`/start?err=${encodeURIComponent(friendlyError(null))}`);
 }

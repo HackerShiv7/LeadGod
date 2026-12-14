@@ -6,6 +6,9 @@ const id = `worker-${randomUUID().slice(0, 8)}`;
 let stopping = false;
 process.on("SIGINT", () => (stopping = true));
 process.on("SIGTERM", () => (stopping = true));
+// One stray rejected promise must never take the worker down; log it and keep going.
+process.on("unhandledRejection", (e) => console.error("[worker] unhandled rejection", e));
+process.on("uncaughtException", (e) => console.error("[worker] uncaught exception", e));
 
 async function main() {
   console.log(`[${id}] started. Polling every 5s; scheduler every 60s.`);
@@ -16,7 +19,7 @@ async function main() {
       lastTick = now;
       try { await scheduleTick(new Date(now)); } catch (e) { console.error("[scheduler]", e); }
     }
-    let job = await claimNext(id);
+    let job = await claimNext(id).catch((e) => { console.error(`[${id}] claim failed:`, (e as Error).message); return null; });
     while (job) {
       try {
         await handleJob(job);
@@ -26,7 +29,7 @@ async function main() {
         console.error(`[${id}] failed ${job.type}:`, (e as Error).message);
         await failJob(job, e);
       }
-      job = stopping ? null : await claimNext(id);
+      job = stopping ? null : await claimNext(id).catch(() => null);
     }
     await new Promise((r) => setTimeout(r, 5000));
   }

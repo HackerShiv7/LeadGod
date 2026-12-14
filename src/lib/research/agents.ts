@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/core/friendly-error";
 import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { AgentStep } from "@/lib/db/schema";
@@ -275,7 +276,7 @@ export async function runAgentPipeline(runId: string) {
     await audit(ws, actor, "pipeline.completed", { type: "agent_run", id: runId }, { segments: results.length });
     await save("done");
   } catch (e) {
-    await set(i, { status: "failed", detail: (e as Error).message.slice(0, 240) });
+    await set(i, { status: "failed", detail: friendlyError(e) });
     for (let k = i + 1; k < steps.length; k++) steps[k] = { ...steps[k], status: "skipped", detail: "Skipped because an earlier step failed." };
     await save("failed");
   }
