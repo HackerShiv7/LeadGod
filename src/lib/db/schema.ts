@@ -753,3 +753,12 @@ export const agentRuns = sqliteTable("agent_runs", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Saved AI answers for questions that repeat (the same market, the same businesses), so a repeat costs no tokens. */
+export const aiCache = sqliteTable("ai_cache", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  model: text("model").notNull().default(""),
+  expiresAt: integer("expires_at").notNull(),
+  createdAt: createdAt(),
+});

@@ -22,6 +22,18 @@ const schema = z.object({
   LLAMA_API_KEY: z.string().optional(),
   LLAMA_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
   LLAMA_MODEL: z.string().default("openai/gpt-oss-120b"),
+  // More free open-weight providers, tried in this order after the ones above. Each has its own daily quota.
+  CEREBRAS_API_KEY: z.string().optional(),
+  CEREBRAS_MODEL: z.string().default("gpt-oss-120b,qwen-3-32b,llama-3.3-70b"),
+  OPENROUTER_API_KEY: z.string().optional(),
+  OPENROUTER_MODEL: z.string().default("openai/gpt-oss-20b:free,meta-llama/llama-3.3-70b-instruct:free,qwen/qwen3-32b:free"),
+  CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
+  CLOUDFLARE_AI_TOKEN: z.string().optional(),
+  CLOUDFLARE_AI_MODEL: z.string().default("@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/qwen/qwen3-30b-a3b-fp8"),
+  // Your own model server (Ollama, vLLM, llama.cpp) on a private address, for example http://10.0.0.5:11434/v1. No key needed.
+  LOCAL_LLM_URL: z.string().optional(),
+  LOCAL_LLM_MODEL: z.string().default("qwen3:14b"),
+  LOCAL_LLM_KEY: z.string().optional(),
 
   /** Most the automatic worldwide top-up may spend on Exa per day, across all runs. */
   EXA_DAILY_CAP_CENTS: z.coerce.number().default(300),
@@ -74,7 +86,7 @@ export const env = {
 };
 
 export const features = {
-  ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY) && env.DEMO_MODE !== "on",
+  ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.CEREBRAS_API_KEY || env.OPENROUTER_API_KEY || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),
