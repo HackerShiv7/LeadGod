@@ -24,7 +24,7 @@ const schema = z.object({
   LLAMA_MODEL: z.string().default("openai/gpt-oss-120b"),
   // More free open-weight providers, tried in this order after the ones above. Each has its own daily quota.
   OPENROUTER_API_KEY: z.string().optional(),
-  OPENROUTER_MODEL: z.string().default("openai/gpt-oss-20b:free,meta-llama/llama-3.3-70b-instruct:free,qwen/qwen3-32b:free"),
+  OPENROUTER_MODEL: z.string().default("google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free,z-ai/glm-5.3:free,openrouter/free"),
   CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
   CLOUDFLARE_AI_TOKEN: z.string().optional(),
   CLOUDFLARE_AI_MODEL: z.string().default("@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/qwen/qwen3-30b-a3b-fp8"),
