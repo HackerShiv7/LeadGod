@@ -49,8 +49,20 @@ export const overtureSupports = (industry: string) => features.scraper() && over
 
 type Row = { id: string; name: string; website: string | null; email: string | null; phone: string | null; address: string | null; city: string | null; region: string | null; country: string | null; lat: number | null; lon: number | null; category: string | null; confidence: number };
 
+/**
+ * The places service runs two lookups at a time. With six audiences searching at once, the other lookups used to wait inside the request
+ * and hit its time limit. Queueing here means the time limit only starts when a lookup really begins.
+ */
+let active = 0;
+const waiting: (() => void)[] = [];
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (active >= 2) await new Promise<void>((r) => waiting.push(r));
+  active++;
+  try { return await fn(); } finally { active--; waiting.shift()?.(); }
+}
+
 async function query(body: { bbox: number[]; pattern: string; limit: number; country?: string; ordered: boolean; min_confidence: number }): Promise<Row[]> {
-  const res = await fetch(`${env.SCRAPER_URL}/places`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(150_000) });
+  const res = await slot(() => fetch(`${env.SCRAPER_URL}/places`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(150_000) }));
   const j = (await res.json().catch(() => ({}))) as { rows?: Row[]; error?: string };
   if (!res.ok) throw new Error(`Overture lookup failed: ${j.error ?? res.status}`);
   return j.rows ?? [];
