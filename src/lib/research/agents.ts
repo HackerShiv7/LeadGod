@@ -7,6 +7,7 @@ import { createDiscoveryJob, executeJob } from "@/lib/discovery/run";
 import { addContactToCampaign, ensureDraftCampaign } from "@/lib/campaigns/service";
 import { mapPool } from "@/lib/utils";
 import { wikidataSupports } from "@/lib/discovery/wikidata";
+import { osmSupports } from "@/lib/discovery/queries";
 import { features } from "@/lib/core/env";
 import { findCompetitors } from "./competitors";
 import { readSite, siteFromBrief } from "./site";
@@ -35,6 +36,8 @@ export async function startRun(ws: string, companyId: string, input: RunInput) {
 
 export type SegmentResult = { name: string; industry: string; briefId: string; found: number; qualified: number; campaignId?: string; drafted?: number };
 const first = (s: string) => (s || "").trim();
+/** An audience can be searched now only when public business listings have a category for it. */
+const isFindable = (industry: string) => osmSupports(industry) || wikidataSupports(industry);
 
 export async function runAgentPipeline(runId: string) {
   const [run] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
@@ -109,7 +112,7 @@ export async function runAgentPipeline(runId: string) {
     }
 
     i = 2; await set(2, { status: "running", detail: "Grouping buyers into clusters" });
-    const segs = strat.segments.slice(0, 3);
+    const segs = strat.segments.slice(0, 6);
     if (strat.segments.length) await db.update(schema.companyProfiles).set({
       targetIndustries: profile.targetIndustries.length ? profile.targetIndustries : strat.segments.map((s) => s.industry),
       ...(first(profile.idealCustomerProfile) ? {} : { idealCustomerProfile: strat.icp }),
@@ -126,20 +129,30 @@ export async function runAgentPipeline(runId: string) {
     });
 
     // 4 · define the campaign
-    i = 3; await set(3, { status: "running", detail: "Defining the campaign" });
+    i = 3; await set(3, { status: "running", detail: "Defining the campaigns" });
+    const totalEst = segs.reduce((n, x) => n + (x.estCompanies ?? 0), 0);
     await set(3, {
       status: "done", by: strat.by === "ai" ? "ai" : "heuristic", detail: `${segs.length} campaign(s), one per cluster. Nothing is sent until you start them.`,
       items: [`Who: ${strat.icp || segs.map((s) => s.name).join(", ")}`, strat.titles.length ? `Decision-makers to reach: ${strat.titles.join(", ")}` : "", strat.exclusions.length ? `Exclude: ${strat.exclusions.join(", ")}` : "", bookingUrl ? `Call to action: your booking link` : "Call to action: a short reply (add a booking link under Adjust)"].filter(Boolean),
-      data: { campaigns: segs.map((s) => ({ name: s.name, industry: s.industry, titles: strat.titles })) },
+      data: {
+        // Sizes are the model's estimates (never database counts); share is each audience's part of the six.
+        campaigns: segs.map((s) => ({
+          name: s.name, industry: s.industry, titles: strat.titles, offer: s.offer ?? "", pain: s.pain ?? "", criteria: s.criteria ?? [], examples: s.examples ?? [],
+          estCompanies: s.estCompanies ?? null, share: totalEst && s.estCompanies != null ? Math.round((s.estCompanies / totalEst) * 100) : null,
+          findable: isFindable(s.industry), estimated: strat.by === "ai" && s.estCompanies != null,
+        })),
+      },
     });
 
     // 5 · find potential customers, one search per segment
     i = 4;
     if (!location) { await skipFrom(4, "Could not tell where you sell (no address on your site). Enter a place under Adjust and re-run."); return; }
+    const searchable = segs.filter((x) => isFindable(x.industry)).slice(0, 3);
+    if (!searchable.length) { await skipFrom(4, "None of these audiences appear in public business listings (OpenStreetMap, Wikidata), so there is nothing to search yet. Run an approved Exa search from Discovery, or target a business type under Adjust."); return; }
     await set(4, { status: "running", detail: "Searching for businesses" });
     const results: SegmentResult[] = [];
     const provider = "osm" as const;
-    for (const seg of segs) {
+    for (const seg of searchable) {
       const bname = `${seg.name} in ${location}`.slice(0, 60);
       const [existing] = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.name, bname), eq(schema.leadBriefs.archived, false))).limit(1);
       const [brief] = existing ? [existing] : await db.insert(schema.leadBriefs).values({
@@ -165,7 +178,7 @@ export async function runAgentPipeline(runId: string) {
       }
       const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id));
       results.push({ name: seg.name, industry: seg.industry, briefId: brief.id, found: Number(c.total), qualified: Number(c.q) });
-      await set(4, { detail: `${results.length} of ${segs.length} segments searched`, data: { segments: results, provider } });
+      await set(4, { detail: `${results.length} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
     }
     const totalFound = results.reduce((n, x) => n + x.found, 0);
     await set(4, {

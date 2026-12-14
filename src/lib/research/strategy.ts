@@ -51,7 +51,17 @@ export async function researchMarket(site: SiteRead): Promise<Research> {
 
 // ───────── campaign segments, ICP, competitors ─────────
 
-export type Segment = { name: string; industry: string; rationale: string; keywords: string[]; pain?: string };
+export type Segment = {
+  name: string; industry: string; rationale: string; keywords: string[]; pain?: string;
+  /** What you would say to this audience, one line. */
+  offer?: string;
+  /** Three traits that decide whether someone belongs to this audience. */
+  criteria?: string[];
+  /** AI estimate of how many such companies or people exist in the market. Never a database count. */
+  estCompanies?: number;
+  /** Real organisations the AI believes belong here. Unverified suggestions. */
+  examples?: string[];
+};
 export type Strategy = { searches: string[]; segments: Segment[]; icp: string; titles: string[]; exclusions: string[]; competitors: string[]; by: "ai" | "heuristic" };
 
 const strategySchema = z.object({
@@ -60,7 +70,10 @@ const strategySchema = z.object({
   titles: z.array(z.string()).max(5),
   exclusions: z.array(z.string()).max(4),
   competitors: z.array(z.string()).max(6),
-  segments: z.array(z.object({ name: z.string().max(40), industry: z.string().max(40), rationale: z.string().max(200), pain: z.string().max(200), keywords: z.array(z.string()).max(5) })).min(1).max(5),
+  segments: z.array(z.object({
+    name: z.string().max(40), industry: z.string().max(40), rationale: z.string().max(200), pain: z.string().max(200), keywords: z.array(z.string()).max(5),
+    offer: z.string().max(180), criteria: z.array(z.string().max(60)).min(2).max(4), estCompanies: z.number().int().min(0).max(100_000_000), examples: z.array(z.string().max(60)).max(3),
+  })).min(3).max(6),
 });
 
 /** Themes found on a site → the kinds of local business that typically buy this sort of thing. Used only without an AI key. */
@@ -90,7 +103,7 @@ export async function planStrategy(site: SiteRead, r: Research, location: string
     try {
       const { data } = await generateJson({
         name: "go_to_market", schema: strategySchema, temperature: 0.3,
-        system: "You are a B2B go-to-market strategist. Given a seller, propose 3 to 5 distinct customer segments, each becoming its own outbound campaign. For each: a short name, `pain` = the main problem that segment's buyers feel which this seller solves (one sentence), `industry` = a plain real-world business type that exists as local business listings (e.g. 'dental clinic', 'college', 'software company'), a one-sentence rationale, and 2-5 search keywords. Also list 5 to 8 search queries a buyer would type into Google when looking for this kind of product (`searches`). Also give the ideal customer profile in two sentences, the decision-maker job titles to reach, exclusions that would waste outreach, and up to 6 likely direct competitors (mark nothing as certain; these are suggestions). Base everything on the seller's information; never invent facts about the seller.",
+        system: "You are a B2B go-to-market strategist. Given a seller, propose EXACTLY 6 distinct audiences, each becoming its own outbound campaign. Mix the kinds of buyer: end users or consumers, the organisations that employ or teach them, and partners or resellers, whichever really fit this seller. For each: a short `name`, `offer` = what the seller would say to them in one line, `pain` = the main problem they feel which this seller solves (one sentence), `criteria` = 3 short traits that decide whether someone belongs to the audience, `industry` = a plain real-world business type that exists as local business listings (e.g. 'dental clinic', 'college', 'software company'; for audiences of people use the closest organisation type), `estCompanies` = your best estimate of how many such companies or people exist in the seller's market (a whole number; an honest estimate, not a claim of a count), `examples` = up to 3 real organisations in the seller's market that belong to the audience, only if you are confident they exist (otherwise an empty list), a one-sentence rationale, and 2-5 search keywords. Also list 5 to 8 search queries a buyer would type into Google when looking for this kind of product (`searches`). Also give the ideal customer profile in two sentences, the decision-maker job titles to reach, exclusions that would waste outreach, and up to 6 likely direct competitors (mark nothing as certain; these are suggestions). Base everything on the seller's information; never invent facts about the seller.",
         user: [`Seller: ${site.name} (${site.domain})`, `Offer: ${r.productsServices || r.description}`, `Pain points: ${r.painPoints}`, `Keywords from the site: ${site.keywords.join(", ")}`, `Where they operate: ${location || "unknown"}`, `Competitors named on the site: ${r.competitors || "none"}`].join("\n"),
       });
       return { ...data, by: "ai" };

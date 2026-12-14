@@ -13,8 +13,9 @@ import { AutoRefresh } from "@/components/app/auto-refresh";
 import { runPipeline } from "../actions/pipeline";
 import { STEP_DEFS, type SegmentResult } from "@/lib/research/agents";
 import { cn } from "@/lib/utils";
+import { CampaignCards, type CampaignCard } from "@/components/app/campaign-cards";
 
-const BY: Record<string, string> = { ai: "AI", heuristic: "Template (no AI key)", "public-web": "Public web", demo: "Demo" };
+const BY: Record<string, string> = { ai: "AI", heuristic: "Template (AI unavailable)", "public-web": "Public web", demo: "Demo" };
 const LINK: Partial<Record<AgentStep["key"], [string, string]>> = {
   read_site: ["/app/profile", "Edit profile"], campaign: ["/app/briefs", "See briefs"], prospects: ["/app/leads", "Open leads"], people: ["/app/people", "Open people"], emails: ["/app/campaigns", "Review campaigns"],
 };
@@ -42,6 +43,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const place = profile?.targetRegions[0];
   const searches = (step("competitors")?.data?.searches ?? []) as string[];
   const competitors = (step("competitors")?.data?.competitors ?? []) as { name: string; domain: string; url: string; scope: "city" | "state" | "country" | "continent"; place: string }[];
+  const campaigns = (step("campaign")?.data?.campaigns ?? []) as CampaignCard[];
   const clusters = (step("audience")?.data?.clusters ?? []) as { name: string; pain: string; rationale: string }[];
 
   const DC = schema.discoveredCompanies;
@@ -135,8 +137,9 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                   <p className="text-xs text-muted">Found by searching your keywords on Google, nearest first. Check each one before relying on it.</p>
                 </div>
               )}
+              {s.key === "campaign" && campaigns.length > 0 && <CampaignCards list={campaigns} />}
               {s.chips && s.chips.length > 0 && !["read_site", "audience"].includes(s.key) && !(s.key === "competitors" && competitors.length > 0) && <Chips list={s.chips} />}
-              {s.items && s.items.length > 0 && !["audience"].includes(s.key) && !(s.key === "competitors" && competitors.length > 0) &&<ul className="mt-2 space-y-1 text-sm text-muted">{s.items.map((it) => <li key={it} className="break-words">· {it}</li>)}</ul>}
+              {s.items && s.items.length > 0 && !["audience"].includes(s.key) && !(s.key === "campaign" && campaigns.length > 0) && !(s.key === "competitors" && competitors.length > 0) &&<ul className="mt-2 space-y-1 text-sm text-muted">{s.items.map((it) => <li key={it} className="break-words">· {it}</li>)}</ul>}
               {s.status === "done" && LINK[s.key] && <a href={LINK[s.key]![0]} className="mt-3 inline-block text-sm text-accent hover:underline">{LINK[s.key]![1]} →</a>}
             </Card>
           ))}
