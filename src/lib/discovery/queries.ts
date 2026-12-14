@@ -21,7 +21,9 @@ export async function planQueries(opts: {
   const loc = brief?.targetLocation || profile.targetRegions[0] || profile.targetCountries[0] || "";
   const industry = brief?.targetIndustry || profile.targetIndustries[0] || "";
 
-  if (aiEnabled()) {
+  // Map searches (OpenStreetMap, Wikidata) with a named business type and place need no model: the template is exact, and it saves time and AI quota.
+  const exactBrief = provider !== "exa" && Boolean(brief?.targetIndustry && brief?.targetLocation);
+  if (aiEnabled() && !exactBrief) {
     try {
       const { data } = await generateJson({
         name: "discovery_queries",
