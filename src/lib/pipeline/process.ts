@@ -2,9 +2,9 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { activity } from "@/lib/core/log";
 import { snapshotSite, detectSignals } from "@/lib/signals/engine";
-import { enrichContacts, companyFit, splitName, seniorityOf } from "@/lib/enrichment/engine";
+import { enrichContacts, companyFit, splitName } from "@/lib/enrichment/engine";
 import { applyPattern, inferPattern, verifyEmail, PATTERNS, type Pattern } from "@/lib/verification/engine";
-import { findEmail, findLinkedIn, findPeopleAtDomain, emailsInText, type FoundEmail } from "@/lib/enrichment/email-finders";
+import { findEmail, findLinkedIn, emailsInText, type FoundEmail } from "@/lib/enrichment/email-finders";
 import { recordUsage } from "@/lib/core/log";
 import { clamp } from "@/lib/utils";
 import * as cheerio from "cheerio";
@@ -78,22 +78,6 @@ export async function processLead(leadId: string) {
   for (const p of [snap.home, ...snap.pages]) for (const e of emailsInText(cheerio.load(p.html)("body").text(), domain)) siteEmails.add(e);
   const emailDomain = [...siteEmails].find((e) => e.endsWith(`@${domain}`))?.split("@")[1] ?? domain;
 
-  // The site names nobody (or one person): Hunter's domain search can name up to two decision-makers, with job titles.
-  const finderEmails = new Map<string, FoundEmail>();
-  if (found.length < 2 && emailDomain) {
-    const names = new Set(found.map((f) => f.fullName.toLowerCase()));
-    const people = await findPeopleAtDomain(emailDomain, 2 - found.length);
-    if (people.length) await recordUsage(ws, "hunter", "domain_search", 0, 1, leadId);
-    for (const p of people) {
-      if (names.has(p.fullName.toLowerCase())) continue;
-      const seniority = seniorityOf(p.title);
-      found.push({ fullName: p.fullName, firstName: p.firstName, lastName: p.lastName, title: p.title, seniority, bio: "", links: [], expertise: [], businessContext: "",
-        contactSource: "Hunter.io domain search", sourceUrl: `https://${emailDomain}`, confidence: p.confidence, publishedEmail: null, fitScore: seniority === "owner" ? 8 : seniority === "director" ? 7 : 6,
-        fitReasoning: `Named by Hunter.io as “${p.title}” at ${emailDomain}. Not confirmed on the company's own site, so check before sending.`, generatedBy: "heuristic" });
-      finderEmails.set(p.fullName.toLowerCase(), { email: p.email, provider: "hunter", confidence: p.confidence, status: p.status, note: "Hunter.io domain search" });
-    }
-  }
-
   let pattern: Pattern | null = null;
   for (const c of found) {
     for (const e of siteEmails) { const p = inferPattern(e, c.firstName, c.lastName); if (p) { pattern = p; break; } }
@@ -104,9 +88,9 @@ export async function processLead(leadId: string) {
     let email = c.publishedEmail;
     let src = "published on company website";
     let finder: FoundEmail | null = null;
-    // Order: the company's own site, then Hunter, Anymailfinder and Google, and only then a pattern guess.
+    // Order: the company's own site, then Google results, and only then a pattern guess.
     if (!email && emailDomain) {
-      finder = finderEmails.get(c.fullName.toLowerCase()) ?? await findEmail({ domain: emailDomain, firstName: c.firstName, lastName: c.lastName, fullName: c.fullName });
+      finder = await findEmail({ domain: emailDomain, firstName: c.firstName, lastName: c.lastName, fullName: c.fullName });
       if (finder) { email = finder.email; src = finder.note; await recordUsage(ws, finder.provider, "email_lookup", 0, 1, leadId); }
     }
     const linkedin = await findLinkedIn(c.fullName, lead.name);

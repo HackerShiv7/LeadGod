@@ -29,9 +29,6 @@ const schema = z.object({
   SERPER_API_KEY: z.string().optional(),
   GOOGLE_CSE_API_KEY: z.string().optional(),
   GOOGLE_CSE_ID: z.string().optional(),
-  /** Email finders. Each lookup uses credits on the provider's side. */
-  HUNTER_API_KEY: z.string().optional(),
-  ANYMAILFINDER_API_KEY: z.string().optional(),
 
   /** Scrapling sidecar (see scraper/server.py). Set by docker-compose; leave empty to fetch pages directly. */
   SCRAPER_URL: z.string().optional(),
@@ -76,8 +73,6 @@ export const features = {
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),
   firecrawl: () => Boolean(env.FIRECRAWL_API_KEY),
-  hunter: () => Boolean(env.HUNTER_API_KEY),
-  anymailfinder: () => Boolean(env.ANYMAILFINDER_API_KEY),
   gmail: () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
   microsoft: () => Boolean(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET),
   digestMail: () => Boolean(env.DIGEST_SMTP_URL),
