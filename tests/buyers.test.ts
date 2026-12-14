@@ -31,3 +31,10 @@ describe("duplicates", () => {
     expect(out.filter((s) => /engineering/i.test(s.industry)).length).toBe(1);
   });
 });
+
+describe("same name, different industry label", () => {
+  it("lists an audience only once", () => {
+    const out = ensureSix([{ name: "Engineering colleges", industry: "college", rationale: "", keywords: [] }], hay);
+    expect(out.filter((s) => /^engineering college/i.test(s.name)).length).toBe(1);
+  });
+});

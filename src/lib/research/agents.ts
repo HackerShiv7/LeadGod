@@ -252,7 +252,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     const totalFound = results.reduce((n, x) => n + x.found, 0);
     await set(3, {
       status: totalFound ? "done" : "skipped", by: "public-web", data: { segments: results, provider },
-      detail: totalFound ? `Found ${totalFound} real organisation(s) in Overture Maps, OpenStreetMap, Wikidata${webNote.startsWith("Web search added") ? " and the web" : ""}. Each website was read live for buying signals. ${webNote}`.trim() : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
+      detail: totalFound ? `Found ${totalFound} real organisation(s) in public map and web listings (OpenStreetMap, Wikidata, Google results${isGuest ? "" : ", Overture Maps"})${webNote.startsWith("Web search added") ? " and the web" : ""}. Each website was read live for buying signals. ${webNote}`.trim() : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
       items: results.map((x) => `${x.name}: ${x.found} found, ${x.qualified} qualified`),
     });
 
