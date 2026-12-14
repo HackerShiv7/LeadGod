@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { industriesIn, readSite, runAgentPipeline, startRun } from "@/lib/research/agents";
+import { industriesIn, readSite, resumeStaleRuns, runAgentPipeline, startRun } from "@/lib/research/agents";
 import { extractKeywords, placeFromText } from "@/lib/research/site";
 import { planStrategy } from "@/lib/research/strategy";
 
@@ -74,5 +74,16 @@ describe("automatic pipeline", () => {
     const camps = await db.select().from(S.campaigns).where(eq(S.campaigns.companyId, companyId));
     for (const c of camps) { expect(c.status).toBe("draft"); expect(c.cta).toContain("https://cal.com/acme/demo"); }
     expect(await db.select().from(S.emailMessages).where(eq(S.emailMessages.workspaceId, ws))).toHaveLength(0);
+  });
+
+  it("a run cut short by a restart is picked up again, and a fresh one is left alone", async () => {
+    const stuck = await startRun(ws, companyId, { location: "Austin, Texas", bookingUrl: "", industry: "dental clinic" });
+    const fresh = await startRun(ws, companyId, { location: "Austin, Texas", bookingUrl: "", industry: "dental clinic" });
+    await db.update(S.agentRuns).set({ updatedAt: new Date(Date.now() - 10 * 60_000) }).where(eq(S.agentRuns.id, stuck.id));
+    await resumeStaleRuns();
+    const [a] = await db.select().from(S.agentRuns).where(eq(S.agentRuns.id, stuck.id));
+    const [b] = await db.select().from(S.agentRuns).where(eq(S.agentRuns.id, fresh.id));
+    expect(a.status).toBe("done");
+    expect(b.status).toBe("running");
   });
 });

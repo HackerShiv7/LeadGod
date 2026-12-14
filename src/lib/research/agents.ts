@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { AgentStep } from "@/lib/db/schema";
 import { aiEnabled } from "@/lib/ai/provider";
@@ -40,6 +40,25 @@ export type SegmentResult = { name: string; industry: string; briefId: string; f
 const first = (s: string) => (s || "").trim();
 /** An audience can be searched now only when public business listings have a category for it. */
 const isFindable = (industry: string) => osmSupports(industry) || wikidataSupports(industry);
+
+/**
+ * A run lives inside one server process, so a restart (for example a deploy) leaves it "running" forever with later steps pending.
+ * The worker calls this every minute: a run that has not changed for 6 minutes is claimed and started again from the top.
+ * Searches and campaigns are reused by name and results are de-duplicated, so a second pass does not double anything.
+ */
+export async function resumeStaleRuns() {
+  const stale = new Date(Date.now() - 6 * 60_000);
+  const recent = new Date(Date.now() - 3 * 3600_000);
+  const rows = await db.select({ id: schema.agentRuns.id }).from(schema.agentRuns)
+    .where(and(eq(schema.agentRuns.status, "running"), lt(schema.agentRuns.updatedAt, stale), gt(schema.agentRuns.createdAt, recent))).limit(3);
+  for (const { id } of rows) {
+    // Claiming bumps updatedAt, so only one process picks a given run up.
+    const [claimed] = await db.update(schema.agentRuns).set({ steps: freshSteps() }).where(and(eq(schema.agentRuns.id, id), eq(schema.agentRuns.status, "running"), lt(schema.agentRuns.updatedAt, stale))).returning({ id: schema.agentRuns.id });
+    if (claimed) await runAgentPipeline(claimed.id).catch(() => {});
+  }
+  // Anything older than three hours that never finished is closed, so it stops showing as "running".
+  await db.update(schema.agentRuns).set({ status: "failed" }).where(and(eq(schema.agentRuns.status, "running"), lt(schema.agentRuns.createdAt, recent)));
+}
 
 export async function runAgentPipeline(runId: string) {
   const [run] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
@@ -209,14 +228,14 @@ export async function runAgentPipeline(runId: string) {
       const camp = await ensureDraftCampaign(ws, companyId, { name: x.name.slice(0, 60), briefId: x.briefId });
       if (cta) await db.update(schema.campaigns).set({ cta }).where(eq(schema.campaigns.id, camp.id));
       const cands = await db.select({ c: schema.contacts }).from(schema.contacts).innerJoin(schema.discoveredCompanies, eq(schema.discoveredCompanies.id, schema.contacts.discoveredCompanyId))
-        .where(and(eq(schema.discoveredCompanies.briefId, x.briefId), eq(schema.discoveredCompanies.status, "qualified"), eq(schema.contacts.emailStatus, "VERIFIED"))).orderBy(desc(schema.contacts.fitScore)).limit(5);
+        .where(and(eq(schema.discoveredCompanies.briefId, x.briefId), eq(schema.discoveredCompanies.status, "qualified"), inArray(schema.contacts.emailStatus, ["VERIFIED", "RISKY"]))).orderBy(sql`case when ${schema.contacts.emailStatus} = 'VERIFIED' then 0 else 1 end`, desc(schema.contacts.fitScore)).limit(5);
       let n = 0;
       await mapPool(cands, 3, async ({ c }) => { await addContactToCampaign(ws, camp.id, c.id, "user"); n++; });
       x.campaignId = camp.id; x.drafted = n; drafted += n;
     }
     await set(5, {
       status: drafted ? "done" : "skipped", by: drafted ? (aiEnabled() ? "ai" : "heuristic") : undefined, data: { segments: results },
-      detail: drafted ? `${drafted} draft sequence(s) ready across ${results.filter((x) => x.drafted).length} campaign(s). Nothing is sent until you click "Create and Start Campaign".` : "No prospect has a VERIFIED email yet, so no emails were drafted. Check People and Email Verification.",
+      detail: drafted ? `${drafted} draft sequence(s) ready across ${results.filter((x) => x.drafted).length} campaign(s). Drafts for RISKY addresses cannot be sent unless the campaign opts in; INVALID ones are never drafted. Nothing is sent until you click "Create and Start Campaign".` : "No prospect has a VERIFIED or RISKY email yet, so no emails were drafted. Check People and Email Verification.",
       items: drafted && !aiEnabled() ? ["No AI key set: these are plain templates built only from facts on file. Add OPENAI_API_KEY for fully personalised copy."] : [],
     });
 

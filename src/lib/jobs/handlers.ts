@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { resumeStaleRuns } from "@/lib/research/agents";
 import { db, schema } from "@/lib/db";
 import { enqueue, type JobType } from "./queue";
 import { executeJob, createDiscoveryJob } from "@/lib/discovery/run";
@@ -51,6 +52,7 @@ export async function handleJob(job: Job) {
 export async function scheduleTick(now = new Date()) {
   const minute = Math.floor(now.getTime() / 60_000);
   await enqueue("send.tick", {}, { key: `send:${minute}`, maxAttempts: 1 });
+  void resumeStaleRuns().catch(() => {}); // pipeline runs cut short by a restart
   if (minute % 5 === 0) await enqueue("replies.sync", {}, { key: `sync:${minute}`, maxAttempts: 1 });
   if (minute % 10 === 0) await enqueue("briefs.queue_sweep", {}, { key: `sweep:${minute}`, maxAttempts: 1 });
 

@@ -48,7 +48,7 @@ export async function searchOsm(opts: { industry: string; location: string; limi
   const areaId = opts.area ? (opts.area.type === "relation" ? 3600000000 : opts.area.type === "way" ? 2400000000 : 0) + opts.area.id : 0;
   if (opts.area && areaId > 2400000000) {
     const where = tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](area.a);nwr["${t.key}"="${t.value}"]["contact:website"](area.a);`).join("");
-    body = `[out:json][timeout:60];area(${areaId})->.a;(${where});out tags center ${opts.limit * 2};`;
+    body = `[out:json][timeout:40];area(${areaId})->.a;(${where});out tags center ${opts.limit * 2};`;
   } else {
     const geo = await geocode(opts.location);
     if (!geo) throw new Error(`Could not find "${opts.location}" on OpenStreetMap.`);
@@ -88,20 +88,41 @@ export async function searchOsm(opts: { industry: string; location: string; limi
   return out;
 }
 
-/** The public Overpass servers shed load with 429/502/503/504; retry a few times with back-off. */
-async function overpassPost(body: string): Promise<Response> {
-  let last = 0;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, attempt * 4000));
-    const res = await fetch(env.OVERPASS_URL, {
-      method: "POST",
-      headers: { ...headers(), "content-type": "application/x-www-form-urlencoded" },
-      body: `data=${encodeURIComponent(body)}`,
-      signal: AbortSignal.timeout(75_000),
-    });
-    if (res.ok) return res;
-    last = res.status;
-    if (![429, 502, 503, 504].includes(res.status)) break;
-  }
-  throw new Error(`OpenStreetMap's Overpass server is busy or unavailable (HTTP ${last}). Try again in a minute.`);
+/** Public Overpass servers (all run the same open data). The configured one is tried first. */
+const mirrors = () => [...new Set([env.OVERPASS_URL, "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"])];
+
+/**
+ * The public Overpass servers are often busy (429/502/504) or slow. Ask the first; if it errors, or has not answered after 9 s,
+ * ask the next at the same time and use whichever replies first. The slower requests are cancelled.
+ */
+function overpassPost(body: string): Promise<Response> {
+  const urls = mirrors();
+  return new Promise<Response>((resolve, reject) => {
+    const ctrls: AbortController[] = [];
+    let next = 0, failed = 0, done = false, last = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fail = (code: number) => {
+      last = code || last; failed++;
+      if (done) return;
+      if (next < urls.length) launch();
+      else if (failed >= urls.length) { done = true; reject(new Error(`OpenStreetMap's Overpass servers are busy or unavailable (HTTP ${last || "timeout"}). Try again in a minute.`)); }
+    };
+    const launch = () => {
+      if (done || next >= urls.length) return;
+      const url = urls[next++];
+      clearTimeout(timer);
+      if (next < urls.length) timer = setTimeout(launch, 9000);
+      const ctrl = new AbortController();
+      ctrls.push(ctrl);
+      const kill = setTimeout(() => ctrl.abort(), 50_000);
+      fetch(url, { method: "POST", headers: { ...headers(), "content-type": "application/x-www-form-urlencoded" }, body: `data=${encodeURIComponent(body)}`, signal: ctrl.signal })
+        .then((res) => {
+          if (done) return;
+          if (res.ok) { done = true; clearTimeout(timer); for (const c of ctrls) if (c !== ctrl) c.abort(); resolve(res); }
+          else { clearTimeout(kill); fail(res.status); }
+        })
+        .catch(() => { clearTimeout(kill); fail(0); });
+    };
+    launch();
+  });
 }
