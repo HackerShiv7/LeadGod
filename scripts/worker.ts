@@ -4,6 +4,8 @@ import { handleJob, scheduleTick } from "../src/lib/jobs/handlers";
 
 const id = `worker-${randomUUID().slice(0, 8)}`;
 let stopping = false;
+// If the database cannot be reached many polls in a row, exit so Docker restarts the worker with a clean connection.
+let dbFailures = 0;
 process.on("SIGINT", () => (stopping = true));
 process.on("SIGTERM", () => (stopping = true));
 // One stray rejected promise must never take the worker down; log it and keep going.
@@ -19,7 +21,11 @@ async function main() {
       lastTick = now;
       try { await scheduleTick(new Date(now)); } catch (e) { console.error("[scheduler]", e); }
     }
-    let job = await claimNext(id).catch((e) => { console.error(`[${id}] claim failed:`, (e as Error).message); return null; });
+    let job = await claimNext(id).then((j) => { dbFailures = 0; return j; }).catch((e) => {
+      console.error(`[${id}] claim failed:`, (e as Error).message);
+      if (++dbFailures >= 6) { console.error(`[${id}] database unreachable ${dbFailures} times in a row, restarting`); process.exit(1); }
+      return null;
+    });
     while (job) {
       try {
         await handleJob(job);

@@ -28,13 +28,28 @@ const isLocked = (e: unknown) => /SQLITE_BUSY|database is locked|SQLITE_LOCKED/i
  */
 function retryWhenLocked(c: Client) {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const exec = c.execute.bind(c), batch = c.batch.bind(c), tx = c.transaction.bind(c);
+  const snapshot = (e: unknown) => /BUSY_SNAPSHOT/i.test(String((e as { extendedCode?: string })?.extendedCode ?? "") + String((e as Error)?.message ?? ""));
+  /**
+   * "Busy snapshot" means this connection is still holding an old read view of the file, so no amount of waiting lets it write
+   * (a worker stayed stuck like that and every job failed). Ending any open transaction and swapping in a fresh connection
+   * (the client opens a new one after a transaction) clears it.
+   */
+  const reset = async () => {
+    try { await exec("ROLLBACK"); } catch { /* nothing was open */ }
+    try { const t = await tx("read"); await t.rollback(); t.close(); } catch { /* the connection was already clean */ }
+    try { await exec("PRAGMA busy_timeout = 15000"); } catch { /* retried by the caller */ }
+  };
   const wrap = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => async (...args: A): Promise<R> => {
     for (let i = 0; ; i++) {
       try { return await fn(...args); }
-      catch (e) { if (!isLocked(e) || i >= 40) throw e; await wait(Math.min(50 * (i + 1), 1000) + Math.random() * 100); }
+      catch (e) {
+        if (!isLocked(e) || i >= 40) throw e;
+        if (snapshot(e) || (i > 0 && i % 6 === 0)) await reset();
+        await wait(Math.min(50 * (i + 1), 1000) + Math.random() * 100);
+      }
     }
   };
-  const exec = c.execute.bind(c), batch = c.batch.bind(c), tx = c.transaction.bind(c);
   c.execute = wrap(exec) as typeof c.execute;
   c.batch = wrap(batch) as typeof c.batch;
   c.transaction = wrap(tx) as typeof c.transaction;
