@@ -21,8 +21,8 @@ export async function planQueries(opts: {
   const loc = brief?.targetLocation || profile.targetRegions[0] || profile.targetCountries[0] || "";
   const industry = brief?.targetIndustry || profile.targetIndustries[0] || "";
 
-  // Map searches (OpenStreetMap, Wikidata) with a named business type and place need no model: the template is exact, and it saves time and AI quota.
-  const exactBrief = provider !== "exa" && Boolean(brief?.targetIndustry && brief?.targetLocation);
+  // A brief that names its business type must search for that type only. Letting a model plan from the whole company profile once put dental clinics inside a salon campaign.
+  const exactBrief = Boolean(brief?.targetIndustry && brief?.targetLocation);
   if (aiEnabled() && !exactBrief) {
     try {
       const { data } = await generateJson({

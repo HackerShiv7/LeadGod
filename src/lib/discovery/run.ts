@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { keepRelevant } from "./relevance";
 import { db, schema } from "@/lib/db";
 import { activity, audit, recordUsage } from "@/lib/core/log";
 import { domainOf, mapPool, normalizeUrl } from "@/lib/utils";
@@ -14,7 +15,10 @@ import { processLead } from "@/lib/pipeline/process";
 import type { PlannedQuery } from "./types";
 
 export type Provider = PlannedQuery["provider"];
-const PER_QUERY = 25;
+/** Map searches keep widening (city, state, country) until they have this many per audience. */
+const PER_QUERY = 40;
+/** Exa charges more past 25 results per search, so web searches stay at 25. */
+const EXA_PER_QUERY = 25;
 
 export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : true);
 
@@ -104,8 +108,14 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         let list;
         if (q.provider === "osm") list = await osmLadder(industry, location, PER_QUERY, (s) => push(jobId, s));
         else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: PER_QUERY });
-        else if (q.provider === "exa") { list = await searchExa(q.query, PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
+        else if (q.provider === "exa") { list = await searchExa(q.query, EXA_PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
+        // Web results are only as good as the query, so each one is double-checked against the profession before it is saved.
+        if (q.provider === "exa" && industry) {
+          const { kept, dropped } = await keepRelevant(industry, list);
+          if (dropped.length) await push(jobId, `Removed ${dropped.length} result(s) that are not a ${industry}: ${dropped.slice(0, 3).map((d) => d.name).join(", ")}${dropped.length > 3 ? "..." : ""}`);
+          list = kept;
+        }
         found += list.length;
         let newForQuery = 0;
         for (const c of list) {

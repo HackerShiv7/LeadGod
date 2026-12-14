@@ -174,7 +174,7 @@ export async function runAgentPipeline(runId: string) {
       const [existing] = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.name, bname), eq(schema.leadBriefs.archived, false))).limit(1);
       const [brief] = existing ? [existing] : await db.insert(schema.leadBriefs).values({
         workspaceId: ws, companyId, name: bname, description: `Find ${seg.name.toLowerCase()} in ${location}. ${seg.rationale}`.slice(0, 400),
-        targetLocation: location, targetIndustry: seg.industry, executionMode: "RUN_NOW", status: "queued", dailyLeadTarget: 15,
+        targetLocation: location, targetIndustry: seg.industry, executionMode: "RUN_NOW", status: "queued", dailyLeadTarget: 20,
       }).returning();
       return brief;
     };
@@ -207,12 +207,12 @@ export async function runAgentPipeline(runId: string) {
     });
     results.sort((a, b) => searchable.findIndex((x) => x.industry === a.industry) - searchable.findIndex((x) => x.industry === b.industry));
     // Too few for the area? Widen with web search (Exa) across the country, the continent and then the world, within a daily spending cap.
-    const WANT = 50;
+    const WANT = 100;
     let webNote = "";
     if (results.reduce((n, x) => n + x.found, 0) < WANT && features.exa()) {
       const [spent] = await db.select({ c: sql<number>`coalesce(sum(${schema.providerUsage.costCents}),0)` }).from(schema.providerUsage).where(and(eq(schema.providerUsage.provider, "exa"), gt(schema.providerUsage.createdAt, new Date(Date.now() - 24 * 3600_000))));
       if (Number(spent.c) < env.EXA_DAILY_CAP_CENTS) {
-        await set(3, { detail: "Fewer than 50 so far: widening with web search across your country, continent and the world" });
+        await set(3, { detail: "Fewer than 100 so far: widening with web search across your country, continent and the world" });
         let cents = 0;
         await mapPool(segs.slice(0, 3), 3, async (seg) => {
           try {
