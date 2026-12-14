@@ -24,3 +24,10 @@ describe("organisations only", () => {
     expect(out.slice(0, 2).map((s) => s.industry)).toEqual(["engineering college", "university"]);
   });
 });
+
+describe("duplicates", () => {
+  it("does not list the same audience twice when the model uses a plural", () => {
+    const out = ensureSix([{ name: "Engineering colleges", industry: "engineering colleges", rationale: "", keywords: [] }], hay);
+    expect(out.filter((s) => /engineering/i.test(s.industry)).length).toBe(1);
+  });
+});

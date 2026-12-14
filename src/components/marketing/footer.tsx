@@ -6,12 +6,13 @@ const cols = [
   ["Product", [["Discovery", "#features"], ["Signals", "#features"], ["Outreach", "#features"], ["Autopilot", "#autopilot"], ["Analytics", "#analytics"]]],
   ["Resources", [["How it works", "#how"], ["Pricing", "#pricing"], ["FAQ", "#faq"]]],
   ["Account", [["Sign in", LINK_SIGN_IN], ["Get started", LINK_SIGN_UP]]],
+  ["Legal", [["Terms and Conditions", "/terms"], ["Payment Terms", "/payment-terms"]]],
 ] as const;
 
 export function Footer({ name }: { name: string }) {
   return (
     <footer className="border-t border-ink/10 bg-paper-2/50">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 md:grid-cols-[1.4fr_repeat(4,1fr)]">
         <div>
           <Logo name={name} />
           <p className="mt-4 max-w-xs text-sm text-ink-3">An AI sales team that works for you, and asks before it sends. Local-first, human-approved.</p>

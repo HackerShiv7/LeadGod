@@ -147,10 +147,11 @@ export function ensureSix(segments: Segment[], hay: string, nonBuyers: string[] 
   const kept = segments.filter((x) => !bad(x));
   // A strict theme names the real buyers: they lead the plan, and the model's own audiences follow only if they are organisations.
   const anchors: Segment[] = strict ? themes.filter((t) => t.strict).flatMap((t) => t.segments.slice(0, 4).map(([name, industry]) => ({ name, industry, rationale: `${t.label} is bought by ${name.toLowerCase()}: they must teach or upskill people in it.`, keywords: [] as string[] }))) : [];
+  const norm = (v: string) => v.toLowerCase().replace(/[^a-z ]/g, "").trim().replace(/ies$/, "y").replace(/s$/, "");
   const out: Segment[] = [];
-  for (const x of [...anchors.map((a2) => kept.find((k) => k.industry.toLowerCase() === a2.industry) ?? a2), ...kept]) if (out.length < 6 && !out.some((o) => o.industry.toLowerCase() === x.industry.toLowerCase())) out.push(x);
-  const seen = new Set(out.map((x) => x.industry.toLowerCase()));
-  const add = (name: string, industry: string, why: string) => { if (out.length < 6 && !seen.has(industry) && !bad({ name, industry })) { seen.add(industry); out.push({ name, industry, rationale: why, keywords: [] }); } };
+  for (const x of [...anchors.map((a2) => kept.find((k) => norm(k.industry) === norm(a2.industry)) ?? a2), ...kept]) if (out.length < 6 && !out.some((o) => norm(o.industry) === norm(x.industry))) out.push(x);
+  const seen = new Set(out.map((x) => norm(x.industry)));
+  const add = (name: string, industry: string, why: string) => { if (out.length < 6 && !seen.has(norm(industry)) && !bad({ name, industry })) { seen.add(norm(industry)); out.push({ name, industry, rationale: why, keywords: [] }); } };
   for (const t of themes) for (const [n, i] of t.segments) add(n, i, `Template: sites about ${t.label} usually sell to these.`);
   if (!strict) for (const [n, i] of FILLERS) add(n, i, "Template audience added so you always get six campaigns. Check it fits.");
   return out;

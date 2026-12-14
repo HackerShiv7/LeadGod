@@ -128,9 +128,15 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         for (const c of list) {
           if (small && brief) { const [n] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id)); if (Number(n.n) >= perQuery) break; }
           const domain = domainOf(c.website);
-          const [dupe] = await db.select({ id: schema.discoveredCompanies.id }).from(schema.discoveredCompanies)
+          const [dupe] = await db.select({ id: schema.discoveredCompanies.id, briefId: schema.discoveredCompanies.briefId, first: schema.discoveredCompanies.firstDiscoveredAt }).from(schema.discoveredCompanies)
             .where(and(eq(schema.discoveredCompanies.companyId, job.companyId), sql`(${schema.discoveredCompanies.source} = ${q.provider} AND ${schema.discoveredCompanies.sourceRef} = ${c.sourceRef}) OR (${domain} IS NOT NULL AND ${schema.discoveredCompanies.domain} = ${domain})`)).limit(1);
-          if (dupe) { await db.update(schema.discoveredCompanies).set({ lastSeenAt: new Date() }).where(eq(schema.discoveredCompanies.id, dupe.id)); continue; }
+          if (dupe) {
+            // A lead from an earlier run (new audiences, same company) moves to this brief, so a re-run shows its results; it is already analysed.
+            const old = brief && dupe.briefId !== brief.id && dupe.first && Date.now() - dupe.first.getTime() > 15 * 60_000;
+            await db.update(schema.discoveredCompanies).set({ lastSeenAt: new Date(), ...(old && brief ? { briefId: brief.id } : {}) }).where(eq(schema.discoveredCompanies.id, dupe.id));
+            if (old) newForQuery++;
+            continue;
+          }
           const [row] = await db.insert(schema.discoveredCompanies).values({
             workspaceId: ws, companyId: job.companyId, briefId: job.briefId, name: c.name, domain, website: c.website ? normalizeUrl(c.website) : null,
             phone: c.phone, address: c.address, city: c.city, region: c.region, country: c.country, lat: c.lat, lon: c.lon, industry: c.industry, description: c.description,
