@@ -44,7 +44,11 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const searches = (step("competitors")?.data?.searches ?? []) as string[];
   const traffic = (step("read_site")?.data?.traffic ?? null) as { rank: number | null } | null;
   const competitors = (step("competitors")?.data?.competitors ?? []) as { name: string; domain: string; url: string; scope: "city" | "state" | "country" | "continent"; place: string }[];
-  const campaigns = (step("campaign")?.data?.campaigns ?? []) as CampaignCard[];
+  // Runs saved before the six-audience update lack most of these fields, so fill in safe defaults.
+  const campaigns: CampaignCard[] = ((step("campaign")?.data?.campaigns ?? []) as Partial<CampaignCard>[]).map((c) => ({
+    name: c.name ?? "Audience", industry: c.industry ?? "", offer: c.offer ?? "", pain: c.pain ?? "", criteria: c.criteria ?? [], examples: c.examples ?? [],
+    estCompanies: c.estCompanies ?? null, share: c.share ?? null, findable: Boolean(c.findable), estimated: Boolean(c.estimated),
+  }));
   const clusters = (step("audience")?.data?.clusters ?? []) as { name: string; pain: string; rationale: string }[];
 
   const DC = schema.discoveredCompanies;
