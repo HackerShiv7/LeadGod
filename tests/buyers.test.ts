@@ -15,3 +15,12 @@ describe("buyer fit", () => {
     expect(out.some((s) => s.industry === "hair salon")).toBe(false);
   });
 });
+
+describe("organisations only", () => {
+  it("replaces audiences of individuals with the institutions that teach them", () => {
+    const people = ["Career Switchers", "SDR Specialists", "Forensics Learners"].map((name) => ({ name, industry: "training institute", companySize: "Individual", rationale: "", keywords: [] }));
+    const out = ensureSix(people, hay);
+    expect(out.some((s) => s.name === "Career Switchers")).toBe(false);
+    expect(out.slice(0, 2).map((s) => s.industry)).toEqual(["engineering college", "university"]);
+  });
+});
