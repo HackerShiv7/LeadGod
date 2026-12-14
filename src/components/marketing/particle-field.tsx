@@ -167,7 +167,7 @@ export function ParticleField({ subtle = false }: { subtle?: boolean } = {}) {
         uProgress: { value: 0 }, uIntro: { value: reduce ? 1 : 0 }, uTime: { value: 0 },
         uPixel: { value: renderer.getPixelRatio() }, uSize: { value: small ? 1.5 : 1.9 },
         uCursor: { value: new THREE.Vector2(99, 99) },
-        uOpacity: { value: (small ? 0.75 : 1.0) * (subtle ? 0.5 : 1) },
+        uOpacity: { value: (small ? 0.45 : 1.0) * (subtle ? 0.5 : 1) },
         uColorA: { value: new THREE.Color("#C8FF3D") }, uColorD: { value: new THREE.Color("#7C6CFF") },
       };
       const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending });
@@ -207,7 +207,7 @@ export function ParticleField({ subtle = false }: { subtle?: boolean } = {}) {
       scene.add(cloud);
 
       // Scroll path: where the cloud sits at each of the three shapes (right, left, right) so text stays readable.
-      const stops = small ? [[0, 3.4], [0, 3.4], [0, 3.4]] : [[4.6, 0.2], [-4.6, -0.2], [4.6, -0.3]];
+      const stops = small ? [[0, 5.0], [0, 5.0], [0, 5.0]] : [[4.6, 0.2], [-4.6, -0.2], [4.6, -0.3]];
       let target = 0, shown = 0;
       const onScroll = () => {
         const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -244,7 +244,7 @@ export function ParticleField({ subtle = false }: { subtle?: boolean } = {}) {
         cloud.position.x = stops[i0][0] + (stops[i0 + 1][0] - stops[i0][0]) * e;
         cloud.position.y = stops[i0][1] + (stops[i0 + 1][1] - stops[i0][1]) * e;
         const fit = Math.min(1, camera.aspect / 1.25, window.innerHeight / 720);
-        cloud.scale.setScalar(Math.max(0.5, fit * 0.95));
+        cloud.scale.setScalar(Math.max(0.5, fit * (small ? 0.7 : 0.95)));
         if (!reduce) { cloud.rotation.y = Math.sin(t * 0.5) * 0.15; cloud.rotation.z = Math.sin(-t * 0.5) * 0.08; }
         // camera drifts toward the pointer; cursor uniform follows the ray hit
         camera.position.x += (mouse.x * 3 - camera.position.x) * Math.min(1, dt * 4);
