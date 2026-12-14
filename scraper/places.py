@@ -13,7 +13,8 @@ import xml.etree.ElementTree as ET
 import duckdb
 
 BUCKET = "overturemaps-us-west-2"
-_lock = threading.Lock()
+_gate = threading.BoundedSemaphore(3)  # three lookups at once; each uses its own cursor on one memory-capped DuckDB
+_init = threading.Lock()
 _con = None
 _release = {"id": None, "at": 0.0}
 PATTERN_OK = re.compile(r"^[a-z0-9_|().*+\- ]{1,240}$")
@@ -37,12 +38,13 @@ def latest_release() -> str:
 
 def _connection():
     global _con
-    if _con is None:
-        c = duckdb.connect(":memory:")
-        c.execute("SET memory_limit='280MB'; SET threads=2; SET enable_progress_bar=false;")
-        c.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
-        _con = c
-    return _con
+    with _init:
+        if _con is None:
+            c = duckdb.connect(":memory:")
+            c.execute("SET memory_limit='320MB'; SET threads=3; SET enable_progress_bar=false;")
+            c.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
+            _con = c
+        return _con
 
 
 def places(bbox, pattern: str, limit: int, min_confidence: float, country: str | None, ordered: bool):
@@ -72,7 +74,7 @@ def places(bbox, pattern: str, limit: int, min_confidence: float, country: str |
       WHERE {' AND '.join(where)}
       {'ORDER BY confidence DESC' if ordered else ''}
       LIMIT {limit}"""
-    with _lock:  # one query at a time keeps memory predictable on a small server
+    with _gate:
         cur = _connection().cursor()
         try:
             res = cur.execute(sql, args)

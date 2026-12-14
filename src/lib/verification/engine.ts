@@ -73,6 +73,7 @@ async function externalVerify(email: string): Promise<{ provider: string; status
       if (r.ok) {
         const j = (await r.json()) as { status?: string };
         const s = j.status ?? "unknown";
+        providerProblem = null;
         return { provider: "zerobounce", raw: s, status: s === "valid" ? "VERIFIED" : s === "invalid" || s === "spamtrap" || s === "abuse" || s === "do_not_mail" ? "INVALID" : "RISKY" };
       }
       await refused("ZeroBounce", r);
@@ -82,6 +83,7 @@ async function externalVerify(email: string): Promise<{ provider: string; status
       if (r.ok) {
         const j = (await r.json()) as { status?: string };
         const s = j.status ?? "unknown";
+        providerProblem = null;
         return { provider: "reoon", raw: s, status: s === "safe" || s === "valid" ? "VERIFIED" : s === "invalid" || s === "disabled" ? "INVALID" : "RISKY" };
       }
       await refused("Reoon", r);

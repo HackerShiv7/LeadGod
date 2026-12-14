@@ -51,7 +51,7 @@ async function generateJsonOnce<S extends z.ZodTypeAny>(target: Target, mode: "s
       ],
       response_format: mode === "object" ? { type: "json_object" } : { type: "json_schema", json_schema: { name: opts.name, schema: jsonSchema, strict: false } },
     }),
-    signal: AbortSignal.timeout(90_000),
+    signal: AbortSignal.timeout(45_000),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -75,9 +75,18 @@ async function generateJsonOnce<S extends z.ZodTypeAny>(target: Target, mode: "s
  * Tries the main model, then the Llama model when it is configured. Each gets up to three attempts on rate limits,
  * server errors and malformed output (free tiers drop requests now and then). A daily-quota error skips straight to the next model.
  */
+/**
+ * Circuit breaker: a model that has just timed out, errored or hit its quota is skipped for a few minutes, so the next call goes
+ * straight to one that works instead of waiting for the broken one every time (a hanging endpoint once cost minutes per call).
+ */
+const coolingUntil = new Map<string, number>();
+const keyOf = (t: Target) => `${t.baseUrl}|${t.model}`;
+const cool = (t: Target, ms: number) => coolingUntil.set(keyOf(t), Date.now() + ms);
+const ordered = (ts: Target[]) => [...ts.filter((t) => (coolingUntil.get(keyOf(t)) ?? 0) <= Date.now()), ...ts.filter((t) => (coolingUntil.get(keyOf(t)) ?? 0) > Date.now())];
+
 export async function generateJson<S extends z.ZodTypeAny>(opts: Parameters<typeof generateJsonOnce<S>>[2]): ReturnType<typeof generateJsonOnce<S>> {
   let last: unknown = new AIError("AI provider not configured");
-  for (const target of targets()) {
+  for (const target of ordered(targets())) {
     let mode: "schema" | "object" = "schema";
     for (let attempt = 0; attempt < 3; attempt++) {
       try { return await generateJsonOnce(target, mode, opts); }
@@ -85,6 +94,9 @@ export async function generateJson<S extends z.ZodTypeAny>(opts: Parameters<type
         last = e;
         const m = e instanceof Error ? e.message : "";
         const daily = /per day|daily|PerDay/i.test(m);
+        const stalled = /timed out|aborted|fetch failed|\((5\d\d)\)/i.test(m);
+        if (stalled) { cool(target, 5 * 60_000); break; } // the endpoint is down or hanging: do not retry it, move on
+        if (/\(429\)/.test(m)) { cool(target, daily ? 30 * 60_000 : 2 * 60_000); break; }
         // Smaller open models often fail the provider's strict schema check; plain JSON mode plus our own validation works for them.
         if (/json_validate_failed|Failed to (validate|generate) JSON/i.test(m)) { mode = "object"; await new Promise((r) => setTimeout(r, 1500)); continue; }
         const retriable = /\((429|5\d\d)\)|no content|invalid JSON|failed validation|timed out|aborted|fetch failed/i.test(m);
