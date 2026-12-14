@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 import duckdb
 
 BUCKET = "overturemaps-us-west-2"
-_gate = threading.BoundedSemaphore(3)  # three lookups at once; each uses its own cursor on one memory-capped DuckDB
+_gate = threading.BoundedSemaphore(2)  # two lookups at once on one memory-capped DuckDB; more than that ran the container out of memory
 _init = threading.Lock()
 _con = None
 _release = {"id": None, "at": 0.0}
@@ -41,7 +41,7 @@ def _connection():
     with _init:
         if _con is None:
             c = duckdb.connect(":memory:")
-            c.execute("SET memory_limit='320MB'; SET threads=3; SET enable_progress_bar=false;")
+            c.execute("SET memory_limit='170MB'; SET threads=2; SET preserve_insertion_order=false; SET enable_progress_bar=false;")
             c.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
             _con = c
         return _con
