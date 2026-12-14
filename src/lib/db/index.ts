@@ -12,10 +12,32 @@ function makeClient(): Client {
   if (env.DATABASE_URL.startsWith("file:")) {
     // WAL lets the web app and worker share the file safely.
     void client.execute("PRAGMA journal_mode = WAL").catch(() => {});
-    void client.execute("PRAGMA busy_timeout = 5000").catch(() => {});
+    void client.execute("PRAGMA busy_timeout = 15000").catch(() => {});
     void client.execute("PRAGMA foreign_keys = ON").catch(() => {});
+    retryWhenLocked(client);
   }
   return client;
+}
+
+const isLocked = (e: unknown) => /SQLITE_BUSY|database is locked|SQLITE_LOCKED/i.test(String((e as { code?: string })?.code ?? "") + String((e as Error)?.message ?? ""));
+
+/**
+ * The web app and the worker share one SQLite file. The client opens a new connection after each transaction, and that
+ * connection has no busy timeout, so a write made while the other process holds the lock failed at once ("database is locked").
+ * Every statement, batch and transaction start is retried for up to ~25 s instead.
+ */
+function retryWhenLocked(c: Client) {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const wrap = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    for (let i = 0; ; i++) {
+      try { return await fn(...args); }
+      catch (e) { if (!isLocked(e) || i >= 40) throw e; await wait(Math.min(50 * (i + 1), 1000) + Math.random() * 100); }
+    }
+  };
+  const exec = c.execute.bind(c), batch = c.batch.bind(c), tx = c.transaction.bind(c);
+  c.execute = wrap(exec) as typeof c.execute;
+  c.batch = wrap(batch) as typeof c.batch;
+  c.transaction = wrap(tx) as typeof c.transaction;
 }
 
 export const client = globalForDb.__lpClient ?? makeClient();
