@@ -10,13 +10,15 @@ import { Card, CardBody, CardHeader, DemoBadge, Badge } from "@/components/ui/ca
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 import { Submit } from "@/components/app/submit";
+import { maskEmail, maskText, tierOf } from "@/lib/app/preview-gate";
 import { Flash, type Flashable } from "@/components/app/flash";
 import { EmailStatus, FitScore, Notice, StatusBadge } from "@/components/app/misc";
 import { formatDateTime } from "@/lib/utils";
 import { createAndStartCampaign, deleteCampaign, pauseResumeCampaign, regenerate, removeCampaignLead, saveCampaignSettings, saveSequenceStep, submitCampaign } from "../../actions/outreach";
 
 export default async function CampaignReview({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Flashable> }) {
-  const { ws } = await appContext();
+  const { ws, session } = await appContext();
+  const guest = session.user.isGuest;
   const { id } = await params;
   const q = await searchParams;
   const [c] = await db.select().from(schema.campaigns).where(and(eq(schema.campaigns.id, id), eq(schema.campaigns.workspaceId, ws)));
@@ -53,7 +55,7 @@ export default async function CampaignReview({ params, searchParams }: { params:
                 <div className="flex flex-wrap items-start gap-3 border-b border-line p-5">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2"><Link href={`/app/leads/${lead.id}`} className="font-semibold hover:text-accent">{lead.name}</Link>{lead.isDemo && <DemoBadge />}<StatusBadge s={cl.status} />{cl.addedBy === "autopilot" && <Badge tone="accent">Autopilot</Badge>}</div>
-                    <div className="mt-1 text-sm text-muted">{contact.fullName}, {contact.title || "title n/a"} · <span className="font-mono text-xs">{contact.email}</span></div>
+                    <div className="mt-1 text-sm text-muted">{guest && tierOf(i) !== "open" ? maskText(contact.fullName) : contact.fullName}, {contact.title || "title n/a"} · <span className="font-mono text-xs">{guest && tierOf(i) !== "open" ? maskEmail(contact.email) : contact.email}</span></div>
                     <div className="mt-2 flex flex-wrap items-center gap-2"><EmailStatus s={contact.emailStatus} /><FitScore score={contact.fitScore} /><span className="text-xs text-muted">Company fit {lead.fitScore ?? "n/a"}/10</span></div>
                   </div>
                   {editable && <form action={removeCampaignLead}><input type="hidden" name="id" value={cl.id} /><input type="hidden" name="back" value={back} /><Submit variant="ghost" size="sm">Remove</Submit></form>}

@@ -53,7 +53,7 @@ export async function planQueries(opts: {
   // Web search has no "widen if short" step (every search is paid and approved up front), so plan the whole ladder now:
   // the place itself, then its state, its country and its continent.
   if (provider === "exa" && locations.length === 1 && locations[0]) {
-    try { const ladder = await placeLadder(locations[0], { continent: true }); if (ladder.length) locations = ladder.map((r) => (r.scope === "city" ? locations[0] : r.label)); } catch { /* keep the single place */ }
+    try { const ladder = await placeLadder(locations[0], { continent: true }); if (ladder.length) locations = [...ladder.map((r) => (r.scope === "city" ? locations[0] : r.label)), "the world"]; } catch { /* keep the single place */ }
   }
   const out: PlannedQuery[] = [];
   const avoid = new Set((opts.avoid ?? []).map((s) => s.toLowerCase()));
@@ -70,7 +70,7 @@ export async function planQueries(opts: {
       });
     }
   }
-  return out.slice(0, 4);
+  return out.slice(0, provider === "exa" ? 5 : 4);
 }
 
 /** True when OSM has a category for this industry text. */

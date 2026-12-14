@@ -14,7 +14,7 @@ import { processLead } from "@/lib/pipeline/process";
 import type { PlannedQuery } from "./types";
 
 export type Provider = PlannedQuery["provider"];
-const PER_QUERY = 15;
+const PER_QUERY = 25;
 
 export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : true);
 
@@ -140,7 +140,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
   if (opts.analyze !== false) {
     const cap = brief?.dailyLeadTarget ?? 10;
     // Different sites, so analysing a few at once is polite and several times faster than one by one.
-    await mapPool(newIds.slice(0, cap), 4, (id) => processLead(id), (e) => { void push(jobId, `Analysis failed for a lead: ${(e as Error).message}`); });
+    await mapPool(newIds.slice(0, cap), 6, (id) => processLead(id), (e) => { void push(jobId, `Analysis failed for a lead: ${(e as Error).message}`); });
     if (newIds.length) await push(jobId, `Analysed ${Math.min(cap, newIds.length)} lead(s)`);
   }
   return { found, added, newIds };

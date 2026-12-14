@@ -8,7 +8,7 @@ import { addContactToCampaign, ensureDraftCampaign } from "@/lib/campaigns/servi
 import { mapPool } from "@/lib/utils";
 import { wikidataSupports } from "@/lib/discovery/wikidata";
 import { osmSupports } from "@/lib/discovery/queries";
-import { features } from "@/lib/core/env";
+import { env, features } from "@/lib/core/env";
 import { recordUsage } from "@/lib/core/log";
 import { exaCostCents } from "@/lib/discovery/exa";
 import { findCompetitors } from "./competitors";
@@ -163,19 +163,27 @@ export async function runAgentPipeline(runId: string) {
     // 4 · find potential customers, one search per segment
     i = 3;
     if (!location) { await skipFrom(3, "Could not tell where you sell (no address on your site). Enter a place under Adjust and re-run."); return; }
-    const searchable = segs.filter((x) => isFindable(x.industry)).slice(0, 3);
-    if (!searchable.length) { await skipFrom(3, "None of these audiences appear in public business listings (OpenStreetMap, Wikidata), so there is nothing to search yet. Run an approved Exa search from Discovery, or target a business type under Adjust."); return; }
+    const searchable = segs.filter((x) => isFindable(x.industry)).slice(0, 6);
+    if (!searchable.length && !features.exa()) { await skipFrom(3, "None of these audiences appear in public business listings (OpenStreetMap, Wikidata), so there is nothing to search yet. Run an approved Exa search from Discovery, or target a business type under Adjust."); return; }
     await set(3, { status: "running", detail: "Searching for businesses" });
     const results: SegmentResult[] = [];
     const provider = "osm" as const;
     // All audiences are searched at the same time (they are different queries), instead of one after another.
-    await mapPool(searchable, 3, async (seg) => {
+    const ensureBrief = async (seg: (typeof segs)[number]) => {
       const bname = `${seg.name} in ${location}`.slice(0, 60);
       const [existing] = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.name, bname), eq(schema.leadBriefs.archived, false))).limit(1);
       const [brief] = existing ? [existing] : await db.insert(schema.leadBriefs).values({
         workspaceId: ws, companyId, name: bname, description: `Find ${seg.name.toLowerCase()} in ${location}. ${seg.rationale}`.slice(0, 400),
-        targetLocation: location, targetIndustry: seg.industry, executionMode: "RUN_NOW", status: "queued",
+        targetLocation: location, targetIndustry: seg.industry, executionMode: "RUN_NOW", status: "queued", dailyLeadTarget: 15,
       }).returning();
+      return brief;
+    };
+    const countFor = async (briefId: string) => {
+      const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, briefId));
+      return { found: Number(c.total), qualified: Number(c.q) };
+    };
+    await mapPool(searchable, 3, async (seg) => {
+      const brief = await ensureBrief(seg);
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
       const sources: ("osm" | "wikidata")[] = ["osm", ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
@@ -198,10 +206,34 @@ export async function runAgentPipeline(runId: string) {
       await set(3, { detail: `${results.length} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
     });
     results.sort((a, b) => searchable.findIndex((x) => x.industry === a.industry) - searchable.findIndex((x) => x.industry === b.industry));
+    // Too few for the area? Widen with web search (Exa) across the country, the continent and then the world, within a daily spending cap.
+    const WANT = 50;
+    let webNote = "";
+    if (results.reduce((n, x) => n + x.found, 0) < WANT && features.exa()) {
+      const [spent] = await db.select({ c: sql<number>`coalesce(sum(${schema.providerUsage.costCents}),0)` }).from(schema.providerUsage).where(and(eq(schema.providerUsage.provider, "exa"), gt(schema.providerUsage.createdAt, new Date(Date.now() - 24 * 3600_000))));
+      if (Number(spent.c) < env.EXA_DAILY_CAP_CENTS) {
+        await set(3, { detail: "Fewer than 50 so far: widening with web search across your country, continent and the world" });
+        let cents = 0;
+        await mapPool(segs.slice(0, 3), 3, async (seg) => {
+          try {
+            const brief = await ensureBrief(seg);
+            const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: brief.id, kind: "brief", provider: "exa", actor });
+            // The person who started the search asked for it to go worldwide; the cost is capped per day and recorded as usage.
+            await db.update(schema.discoveryJobs).set({ status: "pending", approvedAt: new Date() }).where(and(eq(schema.discoveryJobs.id, job.id), eq(schema.discoveryJobs.status, "awaiting_approval")));
+            cents += job.estimatedCostCents;
+            await executeJob(job.id);
+            const n = await countFor(brief.id);
+            const row = results.find((x) => x.briefId === brief.id);
+            if (row) Object.assign(row, n); else results.push({ name: seg.name, industry: seg.industry, briefId: brief.id, ...n });
+          } catch (e) { webNote = `Web search: ${(e as Error).message.slice(0, 100)}`; }
+        });
+        if (cents) webNote ||= `Web search added results (about ${(cents / 100).toFixed(2)} USD, within the daily cap).`;
+      } else webNote = "Daily web-search budget reached, so results were not widened further today.";
+    }
     const totalFound = results.reduce((n, x) => n + x.found, 0);
     await set(3, {
       status: totalFound ? "done" : "skipped", by: "public-web", data: { segments: results, provider },
-      detail: totalFound ? `Found ${totalFound} real organisation(s) in OpenStreetMap and Wikidata. Each website was read live for buying signals.` : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
+      detail: totalFound ? `Found ${totalFound} real organisation(s) in OpenStreetMap, Wikidata${webNote.startsWith("Web search added") ? " and the web" : ""}. Each website was read live for buying signals. ${webNote}`.trim() : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
       items: results.map((x) => `${x.name}: ${x.found} found, ${x.qualified} qualified`),
     });
 

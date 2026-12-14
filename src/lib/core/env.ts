@@ -23,6 +23,8 @@ const schema = z.object({
   LLAMA_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
   LLAMA_MODEL: z.string().default("openai/gpt-oss-120b"),
 
+  /** Most the automatic worldwide top-up may spend on Exa per day, across all runs. */
+  EXA_DAILY_CAP_CENTS: z.coerce.number().default(300),
   EXA_API_KEY: z.string().optional(),
   EXA_COST_PER_SEARCH_CENTS: z.coerce.number().default(1),
   OVERPASS_URL: z.string().default("https://overpass-api.de/api/interpreter"),

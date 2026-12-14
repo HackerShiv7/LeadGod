@@ -34,7 +34,7 @@ async function directFetch(raw: string, maxBytes: number): Promise<Page> {
     const res = await fetch(url, {
       redirect: "manual",
       headers: { "user-agent": env.HTTP_USER_AGENT, accept: "text/html,application/xhtml+xml" },
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(9_000),
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       url = new URL(res.headers.get("location")!, url).toString();

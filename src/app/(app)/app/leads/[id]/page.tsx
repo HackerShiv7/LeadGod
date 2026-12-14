@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { openLeadIds } from "@/lib/app/preview-rank";
 import { and, eq } from "drizzle-orm";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { db, schema } from "@/lib/db";
@@ -14,11 +15,13 @@ import { analyzeLead } from "../../actions/core";
 import { addToCampaign } from "../../actions/outreach";
 
 export default async function LeadDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Flashable> }) {
-  const { ws } = await appContext();
+  const { ws, session, company } = await appContext();
   const { id } = await params;
   const q = await searchParams;
   const [lead] = await db.select().from(schema.discoveredCompanies).where(and(eq(schema.discoveredCompanies.id, id), eq(schema.discoveredCompanies.workspaceId, ws)));
   if (!lead) notFound();
+  // A guest preview opens only the first few leads in full; the rest need an account.
+  if (session.user.isGuest && company && !(await openLeadIds(ws, company.id)).has(id)) redirect("/sign-up?claim=1");
   const [signals, contacts] = await Promise.all([
     db.select().from(schema.buyingSignals).where(eq(schema.buyingSignals.discoveredCompanyId, id)),
     db.select().from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, id)),
