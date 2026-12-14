@@ -96,7 +96,16 @@ async function generateJsonOnce<S extends z.ZodTypeAny>(target: Target, mode: "s
 const coolingUntil = new Map<string, number>();
 const keyOf = (t: Target) => `${t.baseUrl}|${t.model}`;
 const cool = (t: Target, ms: number) => coolingUntil.set(keyOf(t), Date.now() + ms);
-const ordered = (ts: Target[]) => [...ts.filter((t) => (coolingUntil.get(keyOf(t)) ?? 0) <= Date.now()), ...ts.filter((t) => (coolingUntil.get(keyOf(t)) ?? 0) > Date.now())];
+/**
+ * Providers that are not cooling down, in order. When every one is cooling (all quotas used), only the one that recovers first is tried,
+ * so a call fails fast instead of walking through a dozen models that are known to refuse.
+ */
+const ordered = (ts: Target[]) => {
+  const now = Date.now();
+  const ready = ts.filter((t) => (coolingUntil.get(keyOf(t)) ?? 0) <= now);
+  if (ready.length || !ts.length) return ready;
+  return [[...ts].sort((a, b) => (coolingUntil.get(keyOf(a)) ?? 0) - (coolingUntil.get(keyOf(b)) ?? 0))[0]];
+};
 
 /**
  * Bulk work (one email per contact, one accuracy check per batch) runs on the small models first, so it cannot use up the daily quota
@@ -118,7 +127,7 @@ async function generateJsonAcrossModels<S extends z.ZodTypeAny>(opts: Opts<S>): 
       catch (e) {
         last = e;
         const m = e instanceof Error ? e.message : "";
-        const daily = /per day|daily|PerDay/i.test(m);
+        const daily = /per[ -]day|daily|PerDay|exceeded your current quota|free-models/i.test(m);
         // A key that is wrong or a model that no longer exists will not fix itself soon: park it for a long while.
         if (/\((401|403)\)/.test(m)) { cool(target, 60 * 60_000); break; }
         if (/\((404|410)\)|deprecated|no longer (available|supported)/i.test(m)) { cool(target, 6 * 3600_000); break; }
