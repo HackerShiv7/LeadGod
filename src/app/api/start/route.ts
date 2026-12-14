@@ -9,7 +9,7 @@ import { runAgentPipeline, startRun } from "@/lib/research/agents";
 export const dynamic = "force-dynamic";
 
 /**
- * "Enter your website" with no account. Creates a guest workspace and starts all seven steps at once.
+ * "Enter your website" with no account. Creates a guest workspace and starts all six steps at once.
  * Plain HTML form POST, so it works before any JavaScript loads.
  */
 export async function POST(req: Request) {

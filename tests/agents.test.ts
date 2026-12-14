@@ -54,7 +54,7 @@ describe("automatic pipeline", () => {
     await runAgentPipeline(run.id);
     const [done] = await db.select().from(S.agentRuns).where(eq(S.agentRuns.id, run.id));
     expect(done.status).toBe("done");
-    expect(done.steps.map((s) => s.key)).toEqual(["read_site", "competitors", "audience", "campaign", "prospects", "people", "emails"]);
+    expect(done.steps.map((s) => s.key)).toEqual(["read_site", "competitors", "campaign", "prospects", "people", "emails"]);
     expect(done.steps[0].detail).toMatch(/could not|HTTP/i);
     expect(done.steps.slice(3).every((s) => s.status === "skipped")).toBe(true);
     expect(await db.select().from(S.leadBriefs).where(eq(S.leadBriefs.companyId, companyId))).toHaveLength(0);

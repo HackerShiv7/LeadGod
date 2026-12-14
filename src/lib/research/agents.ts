@@ -19,11 +19,10 @@ import { planStrategy, researchMarket } from "./strategy";
 export { readSite } from "./site";
 export { industriesIn, researchMarket, planStrategy } from "./strategy";
 
-/** The seven steps shown to the user. They run automatically from a URL (or a short description), with no questions asked. */
+/** The six steps shown to the user. They run automatically from a URL (or a short description), with no questions asked. */
 export const STEP_DEFS: Pick<AgentStep, "key" | "label">[] = [
   { key: "read_site", label: "Research your company" },
   { key: "competitors", label: "Explore competitors" },
-  { key: "audience", label: "Find proper audience" },
   { key: "campaign", label: "Define campaign" },
   { key: "prospects", label: "Find potential customers" },
   { key: "people", label: "Find decision makers" },
@@ -115,29 +114,22 @@ export async function runAgentPipeline(runId: string) {
         : { status: "done", detail: "No competitors are named on your site. Add SERPER_API_KEY (or GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID) so the keywords can be searched on Google for 10 to 20 real competitors, city first, then state, then country.", data: { searches: strat.searches } });
     }
 
-    i = 2; await set(2, { status: "running", detail: "Grouping buyers into clusters" });
+    // 3 · define the campaigns: six audiences, each with its offer, pain, criteria and estimated size
+    i = 2; await set(2, { status: "running", detail: "Defining six campaigns" });
     const segs = strat.segments.slice(0, 6);
     if (strat.segments.length) await db.update(schema.companyProfiles).set({
       targetIndustries: profile.targetIndustries.length ? profile.targetIndustries : strat.segments.map((s) => s.industry),
       ...(first(profile.idealCustomerProfile) ? {} : { idealCustomerProfile: strat.icp }),
     }).where(eq(schema.companyProfiles.companyId, companyId));
     if (!segs.length) {
-      await set(2, { status: "done", detail: "The description did not say clearly who you sell to, so no audience clusters were found. Type a target such as “dental clinic” under Adjust and re-run (or add an AI key for automatic segmentation)." });
-      await skipFrom(3, "No audience clusters.");
+      await set(2, { status: "done", detail: "The description did not say clearly who you sell to, so no campaigns could be defined. Type a target such as “dental clinic” under Adjust and re-run, or check that an AI model is reachable." });
+      await skipFrom(3, "No campaigns defined.");
       return;
     }
-    await set(2, {
-      status: "done", by: strat.by === "ai" ? "ai" : "heuristic", detail: strat.icp || "Audience clusters found.", chips: segs.map((s) => s.name),
-      items: segs.map((s) => `${s.name}: ${s.pain ? `pain: ${s.pain}` : s.rationale}`),
-      data: { clusters: segs.map((s) => ({ name: s.name, pain: s.pain ?? "", rationale: s.rationale })) },
-    });
-
-    // 4 · define the campaign
-    i = 3; await set(3, { status: "running", detail: "Defining the campaigns" });
     const totalEst = segs.reduce((n, x) => n + (x.estCompanies ?? 0), 0);
-    await set(3, {
-      status: "done", by: strat.by === "ai" ? "ai" : "heuristic", detail: `${segs.length} campaign(s), one per cluster. Nothing is sent until you start them.`,
-      items: [`Who: ${strat.icp || segs.map((s) => s.name).join(", ")}`, strat.titles.length ? `Decision-makers to reach: ${strat.titles.join(", ")}` : "", strat.exclusions.length ? `Exclude: ${strat.exclusions.join(", ")}` : "", bookingUrl ? `Call to action: your booking link` : "Call to action: a short reply (add a booking link under Adjust)"].filter(Boolean),
+    await set(2, {
+      status: "done", by: strat.by === "ai" ? "ai" : "heuristic", detail: `${segs.length} campaign(s), one per audience. Nothing is sent until you start them.`,
+      items: [`Who: ${strat.icp || segs.map((s) => s.name).join(", ")}`, strat.titles.length ? `Decision-makers to reach: ${strat.titles.join(", ")}` : "", strat.exclusions.length ? `Exclude: ${strat.exclusions.join(", ")}` : "", bookingUrl ? "Call to action: your booking link" : "Call to action: a short reply (add a booking link under Adjust)"].filter(Boolean),
       data: {
         // Sizes are the model's estimates (never database counts); share is each audience's part of the six.
         campaigns: segs.map((s) => ({
@@ -148,12 +140,12 @@ export async function runAgentPipeline(runId: string) {
       },
     });
 
-    // 5 · find potential customers, one search per segment
-    i = 4;
-    if (!location) { await skipFrom(4, "Could not tell where you sell (no address on your site). Enter a place under Adjust and re-run."); return; }
+    // 4 · find potential customers, one search per segment
+    i = 3;
+    if (!location) { await skipFrom(3, "Could not tell where you sell (no address on your site). Enter a place under Adjust and re-run."); return; }
     const searchable = segs.filter((x) => isFindable(x.industry)).slice(0, 3);
-    if (!searchable.length) { await skipFrom(4, "None of these audiences appear in public business listings (OpenStreetMap, Wikidata), so there is nothing to search yet. Run an approved Exa search from Discovery, or target a business type under Adjust."); return; }
-    await set(4, { status: "running", detail: "Searching for businesses" });
+    if (!searchable.length) { await skipFrom(3, "None of these audiences appear in public business listings (OpenStreetMap, Wikidata), so there is nothing to search yet. Run an approved Exa search from Discovery, or target a business type under Adjust."); return; }
+    await set(3, { status: "running", detail: "Searching for businesses" });
     const results: SegmentResult[] = [];
     const provider = "osm" as const;
     for (const seg of searchable) {
@@ -177,34 +169,34 @@ export async function runAgentPipeline(runId: string) {
       if (!okSources) {
         await db.update(schema.leadBriefs).set({ status: "failed" }).where(eq(schema.leadBriefs.id, brief.id));
         results.push({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
-        await set(4, { detail: `${seg.name}: ${errs.join("; ")}` });
+        await set(3, { detail: `${seg.name}: ${errs.join("; ")}` });
         continue;
       }
       const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id));
       results.push({ name: seg.name, industry: seg.industry, briefId: brief.id, found: Number(c.total), qualified: Number(c.q) });
-      await set(4, { detail: `${results.length} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
+      await set(3, { detail: `${results.length} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
     }
     const totalFound = results.reduce((n, x) => n + x.found, 0);
-    await set(4, {
+    await set(3, {
       status: totalFound ? "done" : "skipped", by: "public-web", data: { segments: results, provider },
       detail: totalFound ? `Found ${totalFound} real organisation(s) in OpenStreetMap and Wikidata. Each website was read live for buying signals.` : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
       items: results.map((x) => `${x.name}: ${x.found} found, ${x.qualified} qualified`),
     });
 
-    // 6 · decision makers (found while analysing each site)
-    i = 5; await set(5, { status: "running", detail: "Counting decision makers" });
+    // 5 · decision makers (found while analysing each site)
+    i = 4; await set(4, { status: "running", detail: "Counting decision makers" });
     const [pc] = await db.select({ n: sql<number>`count(*)`, v: sql<number>`coalesce(sum(case when ${schema.contacts.emailStatus}='VERIFIED' then 1 else 0 end),0)` }).from(schema.contacts).innerJoin(schema.discoveredCompanies, eq(schema.discoveredCompanies.id, schema.contacts.discoveredCompanyId)).where(eq(schema.discoveredCompanies.companyId, companyId));
-    await set(5, {
+    await set(4, {
       status: Number(pc.n) ? "done" : "skipped", by: "public-web",
       detail: Number(pc.n) ? `${pc.n} contact(s) found, ${pc.v} with a VERIFIED email. Only verified emails can be sent.` : "No named decision-makers were published on these companies' own websites.",
       items: ["Up to 2 people per company, each with its source page", "Emails: VERIFIED, RISKY, GUESS or INVALID (never guessed as verified)"],
     });
 
-    // 7 · write emails (drafts only), one campaign per segment
-    i = 6; await set(6, { status: "running", detail: "Writing a 3-step sequence per prospect" });
+    // 6 · write emails (drafts only), one campaign per segment
+    i = 5; await set(5, { status: "running", detail: "Writing a 3-step sequence per prospect" });
     const [fresh] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, companyId));
     if (!first(fresh.productsServices) && !first(fresh.description)) {
-      await set(6, { status: "skipped", detail: "Your profile does not say what you sell, so emails would be generic. Fill in Products and services on the Company Profile page, then re-run." });
+      await set(5, { status: "skipped", detail: "Your profile does not say what you sell, so emails would be generic. Fill in Products and services on the Company Profile page, then re-run." });
       await save("done"); return;
     }
     const cta = bookingUrl ? `Worth a 15-minute demo? You can pick a time here: ${bookingUrl}` : null;
@@ -219,7 +211,7 @@ export async function runAgentPipeline(runId: string) {
       await mapPool(cands, 3, async ({ c }) => { await addContactToCampaign(ws, camp.id, c.id, "user"); n++; });
       x.campaignId = camp.id; x.drafted = n; drafted += n;
     }
-    await set(6, {
+    await set(5, {
       status: drafted ? "done" : "skipped", by: drafted ? (aiEnabled() ? "ai" : "heuristic") : undefined, data: { segments: results },
       detail: drafted ? `${drafted} draft sequence(s) ready across ${results.filter((x) => x.drafted).length} campaign(s). Nothing is sent until you click "Create and Start Campaign".` : "No prospect has a VERIFIED email yet, so no emails were drafted. Check People and Email Verification.",
       items: drafted && !aiEnabled() ? ["No AI key set: these are plain templates built only from facts on file. Add OPENAI_API_KEY for fully personalised copy."] : [],

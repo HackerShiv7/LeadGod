@@ -10,7 +10,6 @@ export const metadata: Metadata = { title: "Analyze your website", robots: { ind
 export const dynamic = "force-dynamic";
 
 const LOCKED = [
-  ["Define campaign", "One campaign per audience cluster: who to reach, which job titles, and what to leave out."],
   ["Find potential customers", "Searches real businesses for each campaign, then reads every public website for buying signals."],
   ["Find decision makers", "Up to two named people per company, each with a source and a verified email."],
   ["Write emails", "A 3-step sequence per prospect, using only facts on file. You review every one."],
@@ -80,7 +79,7 @@ export default async function Start({ searchParams }: { searchParams: Promise<{ 
         {strat.searches.length > 0 && <div className="mt-4"><div className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-3">How buyers search</div><div className="flex flex-wrap gap-2">{strat.searches.map((q) => <Chip key={q} tone="ink">{q}</Chip>)}</div></div>}
         </Card>
         <Card>
-          <div className="flex flex-wrap items-center gap-2 text-sm font-medium"><Check className="h-4 w-4 text-brand" />3 · Find proper audience<Tag>{by(strat.by)}</Tag></div>
+          <div className="flex flex-wrap items-center gap-2 text-sm font-medium"><Check className="h-4 w-4 text-brand" />3 · Define campaign<Tag>{by(strat.by)}</Tag></div>
           {segs.length ? <>
             <p className="mt-2 break-words text-sm text-ink-2">{strat.icp}</p>
             <ul className="mt-3 space-y-2">{segs.map((x) => <li key={x.industry} className="rounded-xl border border-ink/10 bg-paper/60 px-4 py-3 text-sm"><b className="font-medium">{x.name}</b><span className="text-ink-3"> · {x.pain ? `Pain: ${x.pain}` : x.rationale}</span></li>)}</ul>

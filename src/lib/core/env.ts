@@ -21,7 +21,7 @@ const schema = z.object({
   /** Optional second model (for example Llama on Groq), used automatically when the main one is rate-limited or failing. */
   LLAMA_API_KEY: z.string().optional(),
   LLAMA_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
-  LLAMA_MODEL: z.string().default("llama-3.3-70b-versatile"),
+  LLAMA_MODEL: z.string().default("openai/gpt-oss-120b"),
 
   EXA_API_KEY: z.string().optional(),
   EXA_COST_PER_SEARCH_CENTS: z.coerce.number().default(1),

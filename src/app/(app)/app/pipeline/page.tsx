@@ -49,7 +49,6 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     name: c.name ?? "Audience", industry: c.industry ?? "", offer: c.offer ?? "", pain: c.pain ?? "", criteria: c.criteria ?? [], examples: c.examples ?? [],
     estCompanies: c.estCompanies ?? null, share: c.share ?? null, findable: Boolean(c.findable), estimated: Boolean(c.estimated),
   }));
-  const clusters = (step("audience")?.data?.clusters ?? []) as { name: string; pain: string; rationale: string }[];
 
   const DC = schema.discoveredCompanies;
   const found = briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(desc(DC.lastSeenAt)).limit(40) : [];
@@ -69,7 +68,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       {running && <AutoRefresh ms={3000} />}
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        {/* Left: the seven steps */}
+        {/* Left: the six steps */}
         <nav aria-label="Steps" className="lg:sticky lg:top-4 lg:self-start">
           <Card className="p-3">
             <div className="px-2 pb-2 pt-1"><div className="truncate font-semibold">{company.name}</div><div className="truncate text-xs text-muted">{company.website ? company.website.replace(/^https?:\/\//, "") : "From your description"}</div></div>
@@ -110,11 +109,6 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                 <div className="mt-4"><div className="text-xs font-medium uppercase tracking-wide text-muted">How buyers search</div><Chips list={searches} /></div>
               )}
 
-              {s.key === "audience" && clusters.length > 0 && (
-                <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {clusters.map((c) => <li key={c.name} className="rounded-xl border border-line bg-raised/40 p-4 text-sm"><div className="font-medium">{c.name}</div><div className="mt-1 text-xs uppercase tracking-wide text-muted">Pain buyers feel</div><p className="mt-0.5 text-muted">{c.pain || c.rationale}</p></li>)}
-                </ul>
-              )}
 
               {s.detail && <p className="mt-3 break-words text-sm text-muted">{s.detail}</p>}
 
@@ -143,8 +137,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                 </div>
               )}
               {s.key === "campaign" && campaigns.length > 0 && <CampaignCards list={campaigns} />}
-              {s.chips && s.chips.length > 0 && !["read_site", "audience"].includes(s.key) && !(s.key === "competitors" && competitors.length > 0) && <Chips list={s.chips} />}
-              {s.items && s.items.length > 0 && !["audience"].includes(s.key) && !(s.key === "campaign" && campaigns.length > 0) && !(s.key === "competitors" && competitors.length > 0) &&<ul className="mt-2 space-y-1 text-sm text-muted">{s.items.map((it) => <li key={it} className="break-words">· {it}</li>)}</ul>}
+              {s.chips && s.chips.length > 0 && !["read_site"].includes(s.key) && !(s.key === "competitors" && competitors.length > 0) && <Chips list={s.chips} />}
+              {s.items && s.items.length > 0 && !(s.key === "campaign" && campaigns.length > 0) && !(s.key === "competitors" && competitors.length > 0) &&<ul className="mt-2 space-y-1 text-sm text-muted">{s.items.map((it) => <li key={it} className="break-words">· {it}</li>)}</ul>}
               {s.status === "done" && LINK[s.key] && <a href={LINK[s.key]![0]} className="mt-3 inline-block text-sm text-accent hover:underline">{LINK[s.key]![1]} →</a>}
             </Card>
           ))}
@@ -177,7 +171,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
 
           {segs.length > 0 && (
             <Card>
-              <CardHeader title="Campaigns" description="One per audience cluster." />
+              <CardHeader title="Campaigns" description="One per audience." />
               <ul className="divide-y divide-line">
                 {segs.map((x) => (
                   <li key={x.briefId} className="flex items-center justify-between gap-3 p-4 text-sm">

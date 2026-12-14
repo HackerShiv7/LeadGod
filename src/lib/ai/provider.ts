@@ -27,7 +27,7 @@ const targets = (): Target[] => [
   ...(env.LLAMA_API_KEY ? [{ baseUrl: env.LLAMA_BASE_URL, apiKey: env.LLAMA_API_KEY, model: env.LLAMA_MODEL }] : []),
 ];
 
-async function generateJsonOnce<S extends z.ZodTypeAny>(target: Target, opts: {
+async function generateJsonOnce<S extends z.ZodTypeAny>(target: Target, mode: "schema" | "object", opts: {
   name: string;
   system: string;
   user: string;
@@ -45,10 +45,10 @@ async function generateJsonOnce<S extends z.ZodTypeAny>(target: Target, opts: {
       model: target.model,
       temperature: opts.temperature ?? 0.4,
       messages: [
-        { role: "system", content: `${opts.system}\n\n${SAFETY}` },
+        { role: "system", content: `${opts.system}\n\n${SAFETY}${mode === "object" ? `\n\nReply with one JSON object only (no markdown, no commentary) that matches this JSON Schema exactly:\n${JSON.stringify(jsonSchema)}` : ""}` },
         { role: "user", content: opts.user },
       ],
-      response_format: { type: "json_schema", json_schema: { name: opts.name, schema: jsonSchema, strict: false } },
+      response_format: mode === "object" ? { type: "json_object" } : { type: "json_schema", json_schema: { name: opts.name, schema: jsonSchema, strict: false } },
     }),
     signal: AbortSignal.timeout(90_000),
   });
@@ -74,15 +74,18 @@ async function generateJsonOnce<S extends z.ZodTypeAny>(target: Target, opts: {
  * Tries the main model, then the Llama model when it is configured. Each gets up to three attempts on rate limits,
  * server errors and malformed output (free tiers drop requests now and then). A daily-quota error skips straight to the next model.
  */
-export async function generateJson<S extends z.ZodTypeAny>(opts: Parameters<typeof generateJsonOnce<S>>[1]): ReturnType<typeof generateJsonOnce<S>> {
+export async function generateJson<S extends z.ZodTypeAny>(opts: Parameters<typeof generateJsonOnce<S>>[2]): ReturnType<typeof generateJsonOnce<S>> {
   let last: unknown = new AIError("AI provider not configured");
   for (const target of targets()) {
+    let mode: "schema" | "object" = "schema";
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { return await generateJsonOnce(target, opts); }
+      try { return await generateJsonOnce(target, mode, opts); }
       catch (e) {
         last = e;
         const m = e instanceof Error ? e.message : "";
         const daily = /per day|daily|PerDay/i.test(m);
+        // Smaller open models often fail the provider's strict schema check; plain JSON mode plus our own validation works for them.
+        if (/json_validate_failed|Failed to (validate|generate) JSON/i.test(m)) { mode = "object"; await new Promise((r) => setTimeout(r, 1500)); continue; }
         const retriable = /\((429|5\d\d)\)|no content|invalid JSON|failed validation|timed out|aborted|fetch failed/i.test(m);
         if (!retriable || daily || attempt === 2) break;
         await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
