@@ -35,6 +35,9 @@ const targets = (): Target[] => [
   ...(env.LLAMA_API_KEY ? models(env.LLAMA_MODEL).map((model) => ({ baseUrl: env.LLAMA_BASE_URL, apiKey: env.LLAMA_API_KEY as string, model })) : []),
   ...(env.OPENROUTER_API_KEY ? models(env.OPENROUTER_MODEL).map((model) => ({ baseUrl: "https://openrouter.ai/api/v1", apiKey: env.OPENROUTER_API_KEY as string, model })) : []),
   ...(env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN ? models(env.CLOUDFLARE_AI_MODEL).map((model) => ({ baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`, apiKey: env.CLOUDFLARE_AI_TOKEN as string, model })) : []),
+  ...(env.MISTRAL_API_KEY ? models(env.MISTRAL_MODEL).map((model) => ({ baseUrl: "https://api.mistral.ai/v1", apiKey: env.MISTRAL_API_KEY as string, model })) : []),
+  ...(env.NVIDIA_API_KEY ? models(env.NVIDIA_MODEL).map((model) => ({ baseUrl: "https://integrate.api.nvidia.com/v1", apiKey: env.NVIDIA_API_KEY as string, model })) : []),
+  ...(env.EXTRA_LLM_URL && env.EXTRA_LLM_KEY ? models(env.EXTRA_LLM_MODEL).map((model) => ({ baseUrl: env.EXTRA_LLM_URL as string, apiKey: env.EXTRA_LLM_KEY as string, model })) : []),
   ...(env.LOCAL_LLM_URL ? models(env.LOCAL_LLM_MODEL).map((model) => ({ baseUrl: env.LOCAL_LLM_URL as string, apiKey: env.LOCAL_LLM_KEY || "local", model })) : []),
 ];
 
@@ -95,12 +98,20 @@ const keyOf = (t: Target) => `${t.baseUrl}|${t.model}`;
 const cool = (t: Target, ms: number) => coolingUntil.set(keyOf(t), Date.now() + ms);
 const ordered = (ts: Target[]) => [...ts.filter((t) => (coolingUntil.get(keyOf(t)) ?? 0) <= Date.now()), ...ts.filter((t) => (coolingUntil.get(keyOf(t)) ?? 0) > Date.now())];
 
+/**
+ * Bulk work (one email per contact, one accuracy check per batch) runs on the small models first, so it cannot use up the daily quota
+ * of the big ones that planning a market needs. Planning calls keep the configured order (best model first).
+ */
+const BULK = new Set(["email_sequence", "relevance_check", "competitor_filter", "reply_class"]);
+const SMALL = /(^|[\/-])(20b|8b|9b|12b|14b|17b|mini|small|scout|flash|lite|haiku)|:free$|^openrouter\/free$/i;
+const forTask = (name: string, ts: Target[]) => (BULK.has(name) ? [...ts.filter((t) => SMALL.test(t.model)), ...ts.filter((t) => !SMALL.test(t.model))] : ts);
+
 type Opts<S extends z.ZodTypeAny> = Parameters<typeof generateJsonOnce<S>>[2];
 type Out<S extends z.ZodTypeAny> = Awaited<ReturnType<typeof generateJsonOnce<S>>>;
 
 async function generateJsonAcrossModels<S extends z.ZodTypeAny>(opts: Opts<S>): Promise<Out<S>> {
   let last: unknown = new AIError("AI provider not configured");
-  for (const target of ordered(targets())) {
+  for (const target of ordered(forTask(opts.name, targets()))) {
     let mode: "schema" | "object" = "schema";
     for (let attempt = 0; attempt < 3; attempt++) {
       try { return await generateJsonOnce(target, mode, opts); }
@@ -110,7 +121,7 @@ async function generateJsonAcrossModels<S extends z.ZodTypeAny>(opts: Opts<S>): 
         const daily = /per day|daily|PerDay/i.test(m);
         // A key that is wrong or a model that no longer exists will not fix itself soon: park it for a long while.
         if (/\((401|403)\)/.test(m)) { cool(target, 60 * 60_000); break; }
-        if (/\(404\)/.test(m)) { cool(target, 6 * 3600_000); break; }
+        if (/\((404|410)\)|deprecated|no longer (available|supported)/i.test(m)) { cool(target, 6 * 3600_000); break; }
         // Some hosts do not support JSON-schema output at all: use plain JSON mode with our own validation.
         if (/\((400|422)\)/.test(m) && /response_format|json_schema|schema/i.test(m) && mode === "schema") { mode = "object"; continue; }
         const stalled = /timed out|aborted|fetch failed|\((5\d\d)\)/i.test(m);

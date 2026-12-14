@@ -114,6 +114,8 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     // 2+3 · strategy (competitors, segments, ICP) comes from one analysis
     i = 1; await set(1, { status: "running", detail: "Mapping your market" });
     const strat = await planStrategy(site, r, location, wanted?.trim() ?? "");
+    // Kinds the product analysis said would not buy are also handed to the accuracy check, so look-alikes are dropped from every audience.
+    for (const sg of strat.segments) sg.avoid = [...new Set([...(sg.avoid ?? []), ...(r.nonBuyers ?? [])])].slice(0, 5);
     // Sites rarely name their rivals, so the keywords are searched on Google: your city first, then state, then country.
     if (features.webSearch() || features.exa()) {
       await set(1, { status: "running", detail: "Searching for competitors, nearest first" });

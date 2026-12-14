@@ -41,7 +41,8 @@ describe("site understanding", () => {
     const res = { description: "", productsServices: "", painPoints: "", usps: "", competitors: "", industriesMentioned: [], keywords: [], by: "heuristic" as const };
     const s = await planStrategy(site, res, "Austin, TX");
     expect(s.by).toBe("heuristic");
-    expect(s.segments.map((x) => x.industry)).toContain("college");
+    expect(s.segments.map((x) => x.industry)).toContain("engineering college");
+    expect(s.segments.map((x) => x.industry)).not.toContain("software company");
     const t = await planStrategy(site, res, "Austin, TX", "dental clinic");
     expect(t.segments).toHaveLength(1);
     expect(t.segments[0].industry).toBe("dental clinic");

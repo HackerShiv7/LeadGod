@@ -27,8 +27,15 @@ const schema = z.object({
   OPENROUTER_MODEL: z.string().default("google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free,z-ai/glm-5.3:free,openrouter/free"),
   CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
   CLOUDFLARE_AI_TOKEN: z.string().optional(),
-  CLOUDFLARE_AI_MODEL: z.string().default("@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/qwen/qwen3-30b-a3b-fp8"),
+  CLOUDFLARE_AI_MODEL: z.string().default("@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/openai/gpt-oss-120b,@cf/meta/llama-3.1-8b-instruct-fast"),
   // Your own model server (Ollama, vLLM, llama.cpp) on a private address, for example http://10.0.0.5:11434/v1. No key needed.
+  MISTRAL_API_KEY: z.string().optional(),
+  MISTRAL_MODEL: z.string().default("mistral-small-latest,open-mistral-nemo"),
+  NVIDIA_API_KEY: z.string().optional(),
+  NVIDIA_MODEL: z.string().default("meta/llama-3.3-70b-instruct,meta/llama-3.1-8b-instruct"),
+  EXTRA_LLM_URL: z.string().optional(),
+  EXTRA_LLM_KEY: z.string().optional(),
+  EXTRA_LLM_MODEL: z.string().default(""),
   LOCAL_LLM_URL: z.string().optional(),
   LOCAL_LLM_MODEL: z.string().default("qwen3:14b"),
   LOCAL_LLM_KEY: z.string().optional(),
@@ -84,7 +91,7 @@ export const env = {
 };
 
 export const features = {
-  ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.OPENROUTER_API_KEY || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
+  ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.OPENROUTER_API_KEY || env.MISTRAL_API_KEY || env.NVIDIA_API_KEY || (env.EXTRA_LLM_URL && env.EXTRA_LLM_KEY) || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),
