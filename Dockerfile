@@ -1,5 +1,8 @@
 FROM node:22-slim
 WORKDIR /app
+# Scrapling sidecar (Python, plain HTTP fetching, no browser). Runs as its own compose service from this same image.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates && rm -rf /var/lib/apt/lists/* \
+ && python3 -m venv /opt/scraper && /opt/scraper/bin/pip install --no-cache-dir "scrapling[fetchers]"
 COPY package*.json ./
 RUN npm ci
 COPY . .

@@ -6,13 +6,20 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: file:/data/leadpilot.db
+      SCRAPER_URL: http://scraper:8765
     volumes: ["leadpilot-data:/data"]
+  scraper:
+    build: .
+    command: ["/opt/scraper/bin/python", "scraper/server.py"]
+    mem_limit: 256m
+    restart: unless-stopped
   worker:
     build: .
     command: ["npx", "tsx", "scripts/worker.ts"]
     env_file: .env
     environment:
       DATABASE_URL: file:/data/leadpilot.db
+      SCRAPER_URL: http://scraper:8765
     volumes: ["leadpilot-data:/data"]
     depends_on: [web]
 volumes:

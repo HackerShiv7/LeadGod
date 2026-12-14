@@ -11,6 +11,10 @@ services:
     image: ghcr.io/hackershiv7/leadgod:latest
     pull_policy: always
     restart: unless-stopped
+  scraper:
+    image: ghcr.io/hackershiv7/leadgod:latest
+    pull_policy: always
+    restart: unless-stopped
   caddy:
     image: caddy:2
     restart: unless-stopped

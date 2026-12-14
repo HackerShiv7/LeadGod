@@ -33,6 +33,10 @@ const schema = z.object({
   HUNTER_API_KEY: z.string().optional(),
   ANYMAILFINDER_API_KEY: z.string().optional(),
 
+  /** Scrapling sidecar (see scraper/server.py). Set by docker-compose; leave empty to fetch pages directly. */
+  SCRAPER_URL: z.string().optional(),
+  /** fallback: try a direct fetch first, use Scrapling when the page is blocked or empty. always: Scrapling first. */
+  SCRAPER_MODE: z.enum(["fallback", "always"]).default("fallback"),
   /** Firecrawl: JavaScript-rendered page scraping. */
   FIRECRAWL_API_KEY: z.string().optional(),
 
@@ -70,6 +74,7 @@ export const features = {
   ai: () => Boolean(env.OPENAI_API_KEY) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
+  scraper: () => Boolean(env.SCRAPER_URL),
   firecrawl: () => Boolean(env.FIRECRAWL_API_KEY),
   hunter: () => Boolean(env.HUNTER_API_KEY),
   anymailfinder: () => Boolean(env.ANYMAILFINDER_API_KEY),

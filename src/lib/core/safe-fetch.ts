@@ -27,8 +27,7 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
 
 export type Page = { url: string; finalUrl: string; status: number; html: string };
 
-/** Polite, size-capped GET of a public web page. Follows up to 3 redirects, re-checking each hop. */
-export async function fetchPage(raw: string, maxBytes = 1_500_000): Promise<Page> {
+async function directFetch(raw: string, maxBytes: number): Promise<Page> {
   let url = raw;
   for (let hop = 0; hop < 4; hop++) {
     await assertPublicUrl(url);
@@ -60,4 +59,42 @@ export async function fetchPage(raw: string, maxBytes = 1_500_000): Promise<Page
     return { url: raw, finalUrl: url, status: res.status, html };
   }
   throw new Error("Too many redirects");
+}
+
+/** Blocked, rate-limited, or a JavaScript shell with almost no text: worth a second try with Scrapling. */
+const looksUnusable = (p: Page) => p.status === 403 || p.status === 429 || p.status === 503 || p.status === 401 ||
+  (p.status < 400 && p.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length < 300);
+
+/** Fetch through the Scrapling sidecar (browser-like TLS and headers). The sidecar enforces the same private-address rules. */
+async function scraperFetch(raw: string): Promise<Page | null> {
+  if (!env.SCRAPER_URL) return null;
+  try {
+    await assertPublicUrl(raw);
+    const res = await fetch(`${env.SCRAPER_URL.replace(/\/$/, "")}/fetch`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: raw }), signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { status?: number; final_url?: string; content_type?: string; html?: string };
+    if (typeof j.html !== "string" || !j.status) return null;
+    if (j.status < 400 && !/text\/html|xhtml/.test(j.content_type ?? "text/html")) return null;
+    return { url: raw, finalUrl: j.final_url ?? raw, status: j.status, html: j.html };
+  } catch { return null; }
+}
+
+/**
+ * Polite, size-capped GET of a public web page. Follows up to 3 redirects, re-checking each hop.
+ * With the Scrapling sidecar configured, blocked or empty pages are retried through it (or always, with SCRAPER_MODE=always).
+ */
+export async function fetchPage(raw: string, maxBytes = 1_500_000): Promise<Page> {
+  if (env.SCRAPER_URL && env.SCRAPER_MODE === "always") {
+    const viaScraper = await scraperFetch(raw);
+    if (viaScraper && viaScraper.status < 400) return viaScraper;
+  }
+  let direct: Page | null = null, failure: unknown = null;
+  try { direct = await directFetch(raw, maxBytes); } catch (e) { failure = e; }
+  if (direct && !looksUnusable(direct)) return direct;
+  const retry = env.SCRAPER_MODE === "always" ? null : await scraperFetch(raw);
+  if (retry && retry.status < 400 && (!direct || direct.status >= 400 || retry.html.length > direct.html.length)) return retry;
+  if (direct) return direct;
+  throw failure instanceof Error ? failure : new Error("Page could not be fetched");
 }
