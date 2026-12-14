@@ -25,6 +25,14 @@ const schema = z.object({
   NOMINATIM_URL: z.string().default("https://nominatim.openstreetmap.org/search"),
   HTTP_USER_AGENT: z.string().default("LeadGod/0.1 (+https://localhost)"),
 
+  /** Google-based web search (competitors, email and profile look-ups). Either one works; Serper is Google results behind a simple API. */
+  SERPER_API_KEY: z.string().optional(),
+  GOOGLE_CSE_API_KEY: z.string().optional(),
+  GOOGLE_CSE_ID: z.string().optional(),
+  /** Email finders. Each lookup uses credits on the provider's side. */
+  HUNTER_API_KEY: z.string().optional(),
+  ANYMAILFINDER_API_KEY: z.string().optional(),
+
   ZEROBOUNCE_API_KEY: z.string().optional(),
   REOON_API_KEY: z.string().optional(),
   ENABLE_SMTP_PROBE: z.enum(["true", "false"]).default("false"),
@@ -58,6 +66,9 @@ export const env = {
 export const features = {
   ai: () => Boolean(env.OPENAI_API_KEY) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
+  webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
+  hunter: () => Boolean(env.HUNTER_API_KEY),
+  anymailfinder: () => Boolean(env.ANYMAILFINDER_API_KEY),
   gmail: () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
   microsoft: () => Boolean(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET),
   digestMail: () => Boolean(env.DIGEST_SMTP_URL),

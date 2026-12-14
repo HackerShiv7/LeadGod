@@ -11,7 +11,7 @@ export function Sidebar({ name, open, onClose }: { name: string; open: boolean; 
   return (
     <>
       {open && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={onClose} aria-hidden />}
-      <aside className={cn("fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-surface transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full")} aria-label="Main">
+      <aside className={cn("fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-surface/90 backdrop-blur transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full")} aria-label="Main">
         <div className="flex h-14 items-center justify-between px-4">
           <Link href="/app" className="flex items-center gap-2 font-semibold tracking-tight" onClick={onClose}>
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-accent-fg"><svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11.5 21 3l-8.5 18-2-7.5z" /></svg></span>

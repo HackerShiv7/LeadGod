@@ -22,7 +22,7 @@
 
 html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 body { @apply font-sans; }
-.app-body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
+.app-body { background: rgb(var(--bg)); color: rgb(var(--fg)); isolation: isolate; }
 .marketing-body { background: rgb(var(--page)); color: #14110F; isolation: isolate; }
 [data-theme="dark"] .marketing-body { color: #F2EFE8; }
 

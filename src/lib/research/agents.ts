@@ -7,6 +7,8 @@ import { createDiscoveryJob, executeJob } from "@/lib/discovery/run";
 import { addContactToCampaign, ensureDraftCampaign } from "@/lib/campaigns/service";
 import { mapPool } from "@/lib/utils";
 import { wikidataSupports } from "@/lib/discovery/wikidata";
+import { features } from "@/lib/core/env";
+import { findCompetitors } from "./competitors";
 import { readSite, siteFromBrief } from "./site";
 import { planStrategy, researchMarket } from "./strategy";
 
@@ -84,9 +86,27 @@ export async function runAgentPipeline(runId: string) {
     // 2+3 · strategy (competitors, segments, ICP) comes from one analysis
     i = 1; await set(1, { status: "running", detail: "Mapping your market" });
     const strat = await planStrategy(site, r, location, wanted?.trim() ?? "");
-    await set(1, strat.competitors.length
-      ? { status: "done", by: strat.by === "ai" ? "ai" : "public-web", detail: strat.by === "ai" ? "Likely competitors. These are AI suggestions, so verify them." : "Competitors named on your own site.", chips: strat.competitors, data: { searches: strat.searches } }
-      : { status: "done", detail: aiEnabled() ? "No competitors could be identified." : "No competitors are named on your site. Add an AI key for suggestions, or run an approved Exa search from Discovery.", data: { searches: strat.searches } });
+    // Sites rarely name their rivals, so the keywords are searched on Google: your city first, then state, then country.
+    if (features.webSearch()) {
+      await set(1, { status: "running", detail: "Searching Google for competitors, nearest first" });
+      const cs = await findCompetitors({ keywords: keywords.length ? keywords : strat.searches, location, ownDomain: site.domain, sellerSummary: `${site.name}: ${r.productsServices || r.description}`.slice(0, 400) });
+      if (cs.competitors.length) {
+        if (!first(profile.competitors)) await db.update(schema.companyProfiles).set({ competitors: cs.competitors.map((c) => c.name).join(", ").slice(0, 600) }).where(eq(schema.companyProfiles.companyId, companyId));
+        await set(1, {
+          status: "done", by: "public-web",
+          detail: `${cs.competitors.length} competitor(s) found on Google${cs.competitors.length < 10 ? ". Fewer than 10, so try more keywords or a larger place under Adjust" : ""}. Nearest first.`,
+          chips: cs.competitors.map((c) => c.name),
+          items: [...cs.perPlace.map((p) => `${p.scope === "city" ? "City" : p.scope === "state" ? "State" : "Country"}: ${p.place}: ${p.found} new`), ...cs.competitors.map((c) => `${c.name} (${c.domain}), found in ${c.scope === "city" ? "your city" : c.scope === "state" ? "your state" : "your country"}`)],
+          data: { searches: strat.searches, competitors: cs.competitors },
+        });
+      } else {
+        await set(1, { status: "done", detail: cs.note ?? "Google returned no competitor sites for these keywords.", chips: strat.competitors, data: { searches: strat.searches } });
+      }
+    } else {
+      await set(1, strat.competitors.length
+        ? { status: "done", by: strat.by === "ai" ? "ai" : "public-web", detail: strat.by === "ai" ? "Likely competitors. These are AI suggestions, so verify them. Add SERPER_API_KEY (or a Google search key) to list real competitors from Google." : "Competitors named on your own site.", chips: strat.competitors, data: { searches: strat.searches } }
+        : { status: "done", detail: "No competitors are named on your site. Add SERPER_API_KEY (or GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID) so the keywords can be searched on Google for 10 to 20 real competitors, city first, then state, then country.", data: { searches: strat.searches } });
+    }
 
     i = 2; await set(2, { status: "running", detail: "Grouping buyers into clusters" });
     const segs = strat.segments.slice(0, 3);

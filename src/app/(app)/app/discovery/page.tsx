@@ -1,4 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
+import Link from "next/link";
 import { Compass, Sparkles } from "lucide-react";
 import { db, schema } from "@/lib/db";
 import { appContext } from "@/lib/app/context";
@@ -38,6 +39,10 @@ export default async function Discovery({ searchParams }: { searchParams: Promis
             <p className="text-xs text-muted">Understood instantly, no AI call. Signal words: without online booking, no contact form, hiring, running ads, no analytics, expanding.</p>
           </form>
         </Card>
+        <div className="rounded-xl border border-accent/30 bg-accent/10 p-4 text-sm text-fg">
+          <p>Fill in the <Link href="/app/profile" className="font-medium text-accent underline underline-offset-2">Company Profile</Link> so the AI can search broadly. Optionally add <Link href="/app/briefs" className="font-medium text-accent underline underline-offset-2">Lead Briefs</Link> to pinpoint specific kinds of leads (“Influencers on Instagram and Facebook with 10k+ followers”).</p>
+          <p className="mt-2 text-xs text-muted">Searches start in your city, then widen to your state and your whole country until enough businesses are found.</p>
+        </div>
         <Card className="h-fit">
           <CardHeader title="Start a search" />
           <form action={startDiscovery} className="space-y-4 p-5">

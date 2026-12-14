@@ -41,9 +41,12 @@ export function Nav({ name }: { name: string }) {
           <Link href={LINK_SIGN_IN} className="rounded-lg px-3 py-2 text-sm text-fg/65 hover:text-fg">Sign in</Link>
           <Link href={LINK_SIGN_UP} className="btn-fx rounded-lg bg-pop px-4 py-2 text-sm font-semibold text-pop-fg transition hover:opacity-90 active:scale-[.97]">Get started</Link>
         </div>
-        <button aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen(!open)} className="grid h-11 w-11 place-items-center rounded-lg text-fg md:hidden">
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-1 md:hidden">
+          <ThemeToggle />
+          <button aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen(!open)} className="grid h-11 w-11 place-items-center rounded-lg text-fg ">
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
       {open && (
         <div className="border-t border-fg/10 bg-mk px-5 pb-5 md:hidden">
@@ -51,7 +54,6 @@ export function Nav({ name }: { name: string }) {
             <Link key={l} href={h} onClick={() => setOpen(false)} className="block py-3 text-base text-fg/75">{l}</Link>
           ))}
           <div className="mt-2 flex items-center gap-2">
-            <ThemeToggle />
             <Link href={LINK_SIGN_IN} className="flex-1 rounded-lg border border-fg/20 py-3 text-center text-sm text-fg">Sign in</Link>
             <Link href={LINK_SIGN_UP} className="flex-1 rounded-lg bg-pop py-3 text-center text-sm font-semibold text-pop-fg">Get started</Link>
           </div>

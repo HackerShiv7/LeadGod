@@ -41,6 +41,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const keywords = step("read_site")?.chips?.length ? step("read_site")!.chips! : profile?.keywords ?? [];
   const place = profile?.targetRegions[0];
   const searches = (step("competitors")?.data?.searches ?? []) as string[];
+  const competitors = (step("competitors")?.data?.competitors ?? []) as { name: string; domain: string; url: string; scope: "city" | "state" | "country" | "continent"; place: string }[];
   const clusters = (step("audience")?.data?.clusters ?? []) as { name: string; pain: string; rationale: string }[];
 
   const DC = schema.discoveredCompanies;
@@ -109,8 +110,33 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
               )}
 
               {s.detail && <p className="mt-3 break-words text-sm text-muted">{s.detail}</p>}
-              {s.chips && s.chips.length > 0 && !["read_site", "audience"].includes(s.key) && <Chips list={s.chips} />}
-              {s.items && s.items.length > 0 && !["audience"].includes(s.key) && <ul className="mt-2 space-y-1 text-sm text-muted">{s.items.map((it) => <li key={it} className="break-words">· {it}</li>)}</ul>}
+
+              {s.key === "competitors" && competitors.length > 0 && (
+                <div className="mt-4 space-y-4">
+                  {(["city", "state", "country"] as const).map((scope) => {
+                    const list = competitors.filter((c) => c.scope === scope);
+                    if (!list.length) return null;
+                    return (
+                      <div key={scope}>
+                        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{scope === "city" ? "In your city" : scope === "state" ? "In your state" : "In your country"}: {list[0].place} · {list.length}</div>
+                        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                          {list.map((c) => (
+                            <li key={c.domain}>
+                              <a href={c.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl border border-line bg-raised/40 p-3 text-sm transition hover:border-accent/60 hover:bg-raised">
+                                <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent/15 text-sm font-semibold text-accent">{c.name.charAt(0).toUpperCase()}</span>
+                                <span className="min-w-0"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-xs text-muted">{c.domain}</span></span>
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                  <p className="text-xs text-muted">Found by searching your keywords on Google, nearest first. Check each one before relying on it.</p>
+                </div>
+              )}
+              {s.chips && s.chips.length > 0 && !["read_site", "audience"].includes(s.key) && !(s.key === "competitors" && competitors.length > 0) && <Chips list={s.chips} />}
+              {s.items && s.items.length > 0 && !["audience"].includes(s.key) && !(s.key === "competitors" && competitors.length > 0) &&<ul className="mt-2 space-y-1 text-sm text-muted">{s.items.map((it) => <li key={it} className="break-words">· {it}</li>)}</ul>}
               {s.status === "done" && LINK[s.key] && <a href={LINK[s.key]![0]} className="mt-3 inline-block text-sm text-accent hover:underline">{LINK[s.key]![1]} →</a>}
             </Card>
           ))}

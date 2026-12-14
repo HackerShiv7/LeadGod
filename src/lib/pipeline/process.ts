@@ -1,10 +1,13 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { activity } from "@/lib/core/log";
 import { snapshotSite, detectSignals } from "@/lib/signals/engine";
-import { enrichContacts, companyFit, splitName } from "@/lib/enrichment/engine";
+import { enrichContacts, companyFit, splitName, seniorityOf } from "@/lib/enrichment/engine";
 import { applyPattern, inferPattern, verifyEmail, PATTERNS, type Pattern } from "@/lib/verification/engine";
+import { findEmail, findLinkedIn, findPeopleAtDomain, emailsInText, type FoundEmail } from "@/lib/enrichment/email-finders";
+import { recordUsage } from "@/lib/core/log";
 import { clamp } from "@/lib/utils";
+import * as cheerio from "cheerio";
 
 const BOOKING_WORDS = /book|appointment|schedul|reserv/i;
 
@@ -19,7 +22,11 @@ export async function verifyContact(contactId: string) {
     // Demo leads sit on reserved .example domains; they can never be delivered for real.
     res = { email: c.email, status: "VERIFIED" as const, deliverable: true, mxHost: null, mxProvider: null, pattern: null, method: "demo-simulated", provider: "demo", catchAll: null, details: { reason: "Demo contact. Only the dry-run mailbox can 'send' to it; nothing is delivered." } };
   } else {
-    res = await verifyEmail(c.email, { publishedOnSite: published.length > 0, guessed: published.length === 0, pattern: published.length ? null : c.contactSource.includes("pattern") ? "pattern" : null });
+    const foundBy = (await db.select().from(schema.enrichmentRecords).where(and(eq(schema.enrichmentRecords.contactId, c.id), inArray(schema.enrichmentRecords.field, ["email_found_valid", "email_found_risky"]))))[0];
+    res = await verifyEmail(c.email, {
+      publishedOnSite: published.length > 0, guessed: published.length === 0 && !foundBy, pattern: published.length || foundBy ? null : c.contactSource.includes("pattern") ? "pattern" : null,
+      finder: foundBy && foundBy.value.toLowerCase() === c.email.toLowerCase() ? { provider: foundBy.provider, status: foundBy.field === "email_found_valid" ? "valid" : "risky" } : undefined,
+    });
   }
   await db.insert(schema.emailVerifications).values({ workspaceId: c.workspaceId, contactId: c.id, ...res });
   await db.update(schema.contacts).set({ emailStatus: res.status }).where(eq(schema.contacts.id, c.id));
@@ -67,7 +74,25 @@ export async function processLead(leadId: string) {
   const domain = lead.domain ?? "";
   const siteEmails = new Set<string>();
   for (const p of [snap.home, ...snap.pages]) for (const m of p.html.matchAll(/mailto:([a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,})/gi)) siteEmails.add(m[1].toLowerCase());
+  // Addresses written as plain or obfuscated text ("name [at] site.com"), not just mailto: links.
+  for (const p of [snap.home, ...snap.pages]) for (const e of emailsInText(cheerio.load(p.html)("body").text(), domain)) siteEmails.add(e);
   const emailDomain = [...siteEmails].find((e) => e.endsWith(`@${domain}`))?.split("@")[1] ?? domain;
+
+  // The site names nobody (or one person): Hunter's domain search can name up to two decision-makers, with job titles.
+  const finderEmails = new Map<string, FoundEmail>();
+  if (found.length < 2 && emailDomain) {
+    const names = new Set(found.map((f) => f.fullName.toLowerCase()));
+    const people = await findPeopleAtDomain(emailDomain, 2 - found.length);
+    if (people.length) await recordUsage(ws, "hunter", "domain_search", 0, 1, leadId);
+    for (const p of people) {
+      if (names.has(p.fullName.toLowerCase())) continue;
+      const seniority = seniorityOf(p.title);
+      found.push({ fullName: p.fullName, firstName: p.firstName, lastName: p.lastName, title: p.title, seniority, bio: "", links: [], expertise: [], businessContext: "",
+        contactSource: "Hunter.io domain search", sourceUrl: `https://${emailDomain}`, confidence: p.confidence, publishedEmail: null, fitScore: seniority === "owner" ? 8 : seniority === "director" ? 7 : 6,
+        fitReasoning: `Named by Hunter.io as “${p.title}” at ${emailDomain}. Not confirmed on the company's own site, so check before sending.`, generatedBy: "heuristic" });
+      finderEmails.set(p.fullName.toLowerCase(), { email: p.email, provider: "hunter", confidence: p.confidence, status: p.status, note: "Hunter.io domain search" });
+    }
+  }
 
   let pattern: Pattern | null = null;
   for (const c of found) {
@@ -78,6 +103,14 @@ export async function processLead(leadId: string) {
   for (const c of found) {
     let email = c.publishedEmail;
     let src = "published on company website";
+    let finder: FoundEmail | null = null;
+    // Order: the company's own site, then Hunter, Anymailfinder and Google, and only then a pattern guess.
+    if (!email && emailDomain) {
+      finder = finderEmails.get(c.fullName.toLowerCase()) ?? await findEmail({ domain: emailDomain, firstName: c.firstName, lastName: c.lastName, fullName: c.fullName });
+      if (finder) { email = finder.email; src = finder.note; await recordUsage(ws, finder.provider, "email_lookup", 0, 1, leadId); }
+    }
+    const linkedin = await findLinkedIn(c.fullName, lead.name);
+    if (linkedin && !c.links.includes(linkedin.url)) c.links = [...c.links, linkedin.url];
     if (!email && emailDomain) {
       const p = pattern ?? "first";
       email = applyPattern(p, c.firstName, c.lastName, emailDomain);
@@ -90,6 +123,8 @@ export async function processLead(leadId: string) {
     }).onConflictDoNothing().returning();
     if (!row) continue;
     await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: c.generatedBy, field: "identity", value: `${c.fullName}, ${c.title}`, sourceUrl: c.sourceUrl, confidence: c.confidence });
+    if (finder) await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: finder.provider, field: finder.status === "valid" ? "email_found_valid" : "email_found_risky", value: finder.email, sourceUrl: finder.sourceUrl ?? null, confidence: finder.confidence });
+    if (linkedin) await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: "google", field: "linkedin", value: `${linkedin.url} (${linkedin.headline})`, sourceUrl: linkedin.url, confidence: 0.6 });
     if (c.publishedEmail) await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: "website", field: "email_published", value: c.publishedEmail, sourceUrl: c.sourceUrl, confidence: 0.9 });
     if (email) await verifyContact(row.id);
   }

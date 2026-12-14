@@ -87,7 +87,7 @@ async function externalVerify(email: string): Promise<{ provider: string; status
  *  INVALID   bad syntax, disposable, no mail host, or provider says undeliverable
  * Only VERIFIED is sendable by default.
  */
-export async function verifyEmail(email: string, ctx: { publishedOnSite?: boolean; guessed?: boolean; pattern?: string | null } = {}): Promise<VerifyResult> {
+export async function verifyEmail(email: string, ctx: { publishedOnSite?: boolean; guessed?: boolean; pattern?: string | null; finder?: { provider: string; status: "valid" | "risky" } } = {}): Promise<VerifyResult> {
   const e = email.trim().toLowerCase();
   const base = { email: e, mxHost: null as string | null, mxProvider: null as string | null, pattern: ctx.pattern ?? null, catchAll: null as boolean | null };
   if (!SYNTAX.test(e)) return { ...base, status: "INVALID", deliverable: false, method: "syntax", provider: "local", details: { reason: "Invalid address syntax" } };
@@ -101,6 +101,8 @@ export async function verifyEmail(email: string, ctx: { publishedOnSite?: boolea
   const ext = await externalVerify(e);
   if (ext) return { ...common, status: ext.status, deliverable: ext.status === "VERIFIED", method: "provider", provider: ext.provider, details: { providerStatus: ext.raw } };
 
+  // An email finder that checked the mailbox itself (Hunter, Anymailfinder) is a provider confirmation. Search-result sightings stay RISKY.
+  if (ctx.finder) return { ...common, status: ctx.finder.status === "valid" ? "VERIFIED" : "RISKY", deliverable: ctx.finder.status === "valid", method: "finder", provider: ctx.finder.provider, details: { reason: ctx.finder.status === "valid" ? `${ctx.finder.provider} confirmed this mailbox; MX valid.` : `${ctx.finder.provider} found this address but could not confirm the mailbox.`, mx: mx.host } };
   if (ROLE.test(local)) return { ...common, status: ctx.publishedOnSite ? "VERIFIED" : "RISKY", deliverable: Boolean(ctx.publishedOnSite), method: "mx+role", provider: "local", details: { reason: ctx.publishedOnSite ? "Role address published on the company's own site; MX valid" : "Role address (shared inbox) not confirmed", mx: mx.host } };
   if (ctx.publishedOnSite && !ctx.guessed) return { ...common, status: "VERIFIED", deliverable: true, method: "mx+published", provider: "local", details: { reason: "Published on the company's own website; MX valid. Mailbox not probed.", mx: mx.host } };
   return { ...common, status: "GUESS", deliverable: false, method: "mx+pattern", provider: "local", details: { reason: "Pattern-based guess; MX valid but the mailbox is unconfirmed. Add a verification provider key to confirm.", mx: mx.host } };

@@ -7,7 +7,6 @@ import { Hero3D } from "@/components/marketing/hero-3d";
 import { TiltCard } from "@/components/marketing/tilt-card";
 import { AgentsRing } from "@/components/marketing/agents-ring";
 import { Magnetic } from "@/components/marketing/magnetic";
-import { ParticleField } from "@/components/marketing/particle-field";
 import { AnalyticsPanel, AutopilotPanel, DashboardPreview, EmailPanel, EnrichPanel, ReplyPanel, SignalPanel } from "@/components/marketing/mockups";
 
 const Serif = ({ children }: { children: React.ReactNode }) => <em className="font-serif font-normal italic text-brand">{children}</em>;
@@ -68,7 +67,6 @@ const faqs = [
 export default function Home() {
   return (
     <>
-      <ParticleField />
       {/* 1. Hero: cinematic dark, 3D scene */}
       <section className="aurora relative overflow-hidden text-fg">
         <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-page" />
@@ -89,14 +87,6 @@ export default function Home() {
         <div id="product" className="relative mx-auto mt-10 max-w-6xl px-5 pb-36 sm:mt-14">
           <Hero3D />
           <p className="-mt-6 text-center text-xs text-fg/60">Illustration with sample data. Your workspace shows only data from your own runs.</p>
-        </div>
-      </section>
-
-      {/* Sources strip */}
-      <section aria-label="Data sources" className="border-y border-ink/10 bg-paper-2/50 py-6">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-10 gap-y-3 px-5 text-sm text-ink-3">
-          <span className="font-medium text-ink-2">Works with</span>
-          {["OpenStreetMap", "Exa", "OpenAI-compatible models", "Gmail", "Microsoft 365", "SMTP / IMAP"].map((s) => <span key={s}>{s}</span>)}
         </div>
       </section>
 

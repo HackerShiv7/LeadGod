@@ -7,6 +7,8 @@ import { searchOsm } from "./osm";
 import { searchWikidata } from "./wikidata";
 import { exaCostCents, searchExa } from "./exa";
 import { demoCandidates } from "./demo";
+import { placeLadder, type Rung } from "./geo";
+import type { Candidate } from "./types";
 import { features } from "@/lib/core/env";
 import { processLead } from "@/lib/pipeline/process";
 import type { PlannedQuery } from "./types";
@@ -51,6 +53,31 @@ export async function approveJob(ws: string, jobId: string, userId: string) {
   return job ?? null;
 }
 
+/**
+ * Start at the place asked for and widen city → state → whole country until enough businesses are found.
+ * A failure on one step (for example a busy server on a big area) never throws away what was already found.
+ */
+async function osmLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>) {
+  let rungs: Rung[] = [];
+  try { rungs = await placeLadder(location); } catch { /* fall back to the plain search below */ }
+  if (!rungs.length) return searchOsm({ industry, location, limit });
+  const out: Candidate[] = [];
+  const seen = new Set<string>();
+  let lastErr: Error | null = null, ok = 0;
+  for (const r of rungs) {
+    if (out.length >= limit) break;
+    try {
+      const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: limit - out.length + 5, area: r.osm });
+      ok++;
+      let n = 0;
+      for (const c of list) if (!seen.has(c.sourceRef) && out.length < limit) { seen.add(c.sourceRef); out.push(c); n++; }
+      await note(`Searched ${r.scope} "${r.label}": ${n} business(es)`);
+    } catch (e) { lastErr = e as Error; await note(`Searched ${r.scope} "${r.label}": ${(e as Error).message.slice(0, 120)}`); }
+  }
+  if (!ok && lastErr) throw lastErr;
+  return out;
+}
+
 const push = async (jobId: string, line: string) =>
   db.update(schema.discoveryJobs).set({ log: sql`json_insert(${schema.discoveryJobs.log}, '$[#]', ${`${new Date().toISOString().slice(11, 19)} ${line}`})` }).where(eq(schema.discoveryJobs.id, jobId));
 
@@ -75,7 +102,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         const location = String(q.params.location ?? "");
         let isDemo = false;
         let list;
-        if (q.provider === "osm") list = await searchOsm({ industry, location, limit: PER_QUERY });
+        if (q.provider === "osm") list = await osmLadder(industry, location, PER_QUERY, (s) => push(jobId, s));
         else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: PER_QUERY });
         else if (q.provider === "exa") { list = await searchExa(q.query, PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }

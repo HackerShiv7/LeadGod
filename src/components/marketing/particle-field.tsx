@@ -118,7 +118,7 @@ void main() {
   gl_FragColor = vec4(color, a * strength);
 }`;
 
-export function ParticleField() {
+export function ParticleField({ subtle = false }: { subtle?: boolean } = {}) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -167,7 +167,7 @@ export function ParticleField() {
         uProgress: { value: 0 }, uIntro: { value: reduce ? 1 : 0 }, uTime: { value: 0 },
         uPixel: { value: renderer.getPixelRatio() }, uSize: { value: small ? 1.5 : 1.9 },
         uCursor: { value: new THREE.Vector2(99, 99) },
-        uOpacity: { value: small ? 0.75 : 1.0 },
+        uOpacity: { value: (small ? 0.75 : 1.0) * (subtle ? 0.5 : 1) },
         uColorA: { value: new THREE.Color("#C8FF3D") }, uColorD: { value: new THREE.Color("#7C6CFF") },
       };
       const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending });
@@ -274,7 +274,7 @@ export function ParticleField() {
     })();
 
     return () => { disposed = true; cleanup(); };
-  }, []);
+  }, [subtle]);
 
   return <div ref={host} aria-hidden className="pointer-events-none fixed inset-0 -z-10" />;
 }

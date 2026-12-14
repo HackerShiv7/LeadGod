@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, LogOut, Menu, Moon, Sun } from "lucide-react";
+import { ParticleField } from "@/components/marketing/particle-field";
 import { Sidebar } from "./sidebar";
 import { ALL_ITEMS } from "./nav-config";
 
@@ -28,6 +29,7 @@ export function Shell({ name, companies, activeId, userName, isGuest, switchComp
 
   return (
     <div className="app-body flex min-h-screen">
+      <ParticleField subtle />
       <Sidebar name={name} open={open} onClose={() => setOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur lg:px-6">
