@@ -33,7 +33,6 @@ const models = (list: string) => list.split(",").map((m) => m.trim()).filter(Boo
 const targets = (): Target[] => [
   ...(env.OPENAI_API_KEY ? [{ baseUrl: env.OPENAI_BASE_URL, apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL }] : []),
   ...(env.LLAMA_API_KEY ? models(env.LLAMA_MODEL).map((model) => ({ baseUrl: env.LLAMA_BASE_URL, apiKey: env.LLAMA_API_KEY as string, model })) : []),
-  ...(env.CEREBRAS_API_KEY ? models(env.CEREBRAS_MODEL).map((model) => ({ baseUrl: "https://api.cerebras.ai/v1", apiKey: env.CEREBRAS_API_KEY as string, model })) : []),
   ...(env.OPENROUTER_API_KEY ? models(env.OPENROUTER_MODEL).map((model) => ({ baseUrl: "https://openrouter.ai/api/v1", apiKey: env.OPENROUTER_API_KEY as string, model })) : []),
   ...(env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN ? models(env.CLOUDFLARE_AI_MODEL).map((model) => ({ baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`, apiKey: env.CLOUDFLARE_AI_TOKEN as string, model })) : []),
   ...(env.LOCAL_LLM_URL ? models(env.LOCAL_LLM_MODEL).map((model) => ({ baseUrl: env.LOCAL_LLM_URL as string, apiKey: env.LOCAL_LLM_KEY || "local", model })) : []),

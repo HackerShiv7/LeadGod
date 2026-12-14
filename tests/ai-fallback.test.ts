@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const SET = { DEMO_MODE: "off", OPENAI_API_KEY: "", LLAMA_API_KEY: "g-test", LLAMA_MODEL: "m1", CEREBRAS_API_KEY: "c-test", CEREBRAS_MODEL: "c1", OPENROUTER_API_KEY: "", LOCAL_LLM_URL: "" };
+const SET = { DEMO_MODE: "off", OPENAI_API_KEY: "", LLAMA_API_KEY: "g-test", LLAMA_MODEL: "m1", OPENROUTER_API_KEY: "o-test", OPENROUTER_MODEL: "o1", LOCAL_LLM_URL: "" };
 const saved: Record<string, string | undefined> = {};
 afterEach(() => { for (const k of Object.keys(SET)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } vi.unstubAllGlobals(); vi.resetModules(); });
 
@@ -22,7 +22,7 @@ describe("AI fallback and cache", () => {
     const r = await generateJson({ name: "drafts", system: "s", user: `fallback ${Date.now()}`, schema });
     expect(r.data.a).toBe(1);
     expect(calls[0]).toContain("groq");
-    expect(calls[calls.length - 1]).toContain("cerebras");
+    expect(calls[calls.length - 1]).toContain("openrouter");
   });
   it("answers a repeated market question from the saved copy without calling any model", async () => {
     const { generateJson, calls } = await setup((_u, model) => ok(model));

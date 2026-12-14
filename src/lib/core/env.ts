@@ -23,8 +23,6 @@ const schema = z.object({
   LLAMA_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
   LLAMA_MODEL: z.string().default("openai/gpt-oss-120b"),
   // More free open-weight providers, tried in this order after the ones above. Each has its own daily quota.
-  CEREBRAS_API_KEY: z.string().optional(),
-  CEREBRAS_MODEL: z.string().default("gpt-oss-120b,qwen-3-32b,llama-3.3-70b"),
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().default("openai/gpt-oss-20b:free,meta-llama/llama-3.3-70b-instruct:free,qwen/qwen3-32b:free"),
   CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
@@ -86,7 +84,7 @@ export const env = {
 };
 
 export const features = {
-  ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.CEREBRAS_API_KEY || env.OPENROUTER_API_KEY || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
+  ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.OPENROUTER_API_KEY || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),
