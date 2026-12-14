@@ -95,6 +95,23 @@ const THEMES: { re: RegExp; label: string; segments: [string, string][] }[] = [
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** Audience types that exist as listings in public map data; used to reach six campaigns when the model or the site gave fewer. */
+const FILLERS: [string, string][] = [
+  ["Colleges and universities", "college"], ["IT and software companies", "software company"], ["Training institutes", "training institute"],
+  ["Schools", "school"], ["Marketing and consulting agencies", "marketing agency"], ["Small and mid-size businesses", "company"],
+  ["Local government offices", "government agency"], ["Retail shops", "shop"], ["Clinics and hospitals", "clinic"],
+];
+
+/** Always return at least six campaigns. Added ones are plain templates with no size estimate, and say so. */
+export function ensureSix(segments: Segment[], hay: string): Segment[] {
+  const out = [...segments];
+  const seen = new Set(out.map((x) => x.industry.toLowerCase()));
+  const add = (name: string, industry: string, why: string) => { if (out.length < 6 && !seen.has(industry)) { seen.add(industry); out.push({ name, industry, rationale: why, keywords: [] }); } };
+  for (const t of THEMES) if (t.re.test(hay)) for (const [n, i] of t.segments) add(n, i, `Template: sites about ${t.label} usually sell to these.`);
+  for (const [n, i] of FILLERS) add(n, i, "Template audience added so you always get six campaigns. Check it fits.");
+  return out;
+}
+
 export async function planStrategy(site: SiteRead, r: Research, location: string, wantedIndustry = ""): Promise<Strategy> {
   if (wantedIndustry) {
     return { by: "heuristic", searches: [], segments: [{ name: titleCase(wantedIndustry), industry: wantedIndustry, rationale: "You asked for this target.", keywords: [] }], icp: `${wantedIndustry} businesses${location ? ` in ${location}` : ""}`, titles: ["Owner", "Manager", "Director"], exclusions: [], competitors: [] };
@@ -106,15 +123,18 @@ export async function planStrategy(site: SiteRead, r: Research, location: string
         system: "You are a B2B go-to-market strategist. Given a seller, propose EXACTLY 6 distinct audiences, each becoming its own outbound campaign. Mix the kinds of buyer so the six are clearly different: when the seller's product is used by individual people include at least two audiences made of people (students, parents who pay, career switchers, professionals), at least one organisation type that employs or teaches them, and one partner or reseller type; for a seller that only sells to businesses use six business audiences. Draw on everything the seller offers (courses, services, products), not only the most repeated keyword. For each: a short `name`, `offer` = what the seller would say to them in one line, `pain` = the main problem they feel which this seller solves (one sentence), `criteria` = 3 short traits that decide whether someone belongs to the audience, `industry` = a plain real-world business type that exists as local business listings (e.g. 'dental clinic', 'college', 'software company'; for audiences of people use the closest organisation type), `estCompanies` = your best estimate of how many such companies or people exist in the seller's market (a whole number; an honest estimate, not a claim of a count), `examples` = up to 3 real organisations in the seller's market that belong to the audience, only if you are confident they exist (otherwise an empty list), a one-sentence rationale, and 2-5 search keywords. Also list 5 to 8 search queries a buyer would type into Google when looking for this kind of product (`searches`). Also give the ideal customer profile in two sentences, the decision-maker job titles to reach, exclusions that would waste outreach, and up to 6 likely direct competitors (mark nothing as certain; these are suggestions). Base everything on the seller's information; never invent facts about the seller.",
         user: [`Seller: ${site.name} (${site.domain})`, `Offer: ${r.productsServices || r.description}`, `Pain points: ${r.painPoints}`, `Keywords from the site: ${site.keywords.join(", ")}`, `Where they operate: ${location || "unknown"}`, `Competitors named on the site: ${r.competitors || "none"}`].join("\n"),
       });
-      return { ...data, by: "ai" };
+      const hayAi = `${site.keywords.join(" ")} ${site.headings.join(" ")} ${site.description} ${site.text.slice(0, 3000)}`;
+      return { ...data, segments: ensureSix(data.segments, hayAi), by: "ai" };
     } catch { /* fall through to templates */ }
   }
   const seen = new Set<string>();
   const segments: Segment[] = [];
-  const push = (name: string, industry: string, rationale: string) => { if (!seen.has(industry) && segments.length < 4) { seen.add(industry); segments.push({ name, industry, rationale, keywords: [] }); } };
-  for (const ind of r.industriesMentioned) push(titleCase(ind) + "s", ind, "Your website mentions this kind of business.");
+  const push = (name: string, industry: string, rationale: string) => { if (!seen.has(industry) && segments.length < 6) { seen.add(industry); segments.push({ name, industry, rationale, keywords: [] }); } };
+  for (const ind of r.industriesMentioned) push(`${titleCase(ind)} companies`, ind, "Your website mentions this kind of business.");
   const hay = `${site.keywords.join(" ")} ${site.headings.join(" ")} ${site.description} ${site.text.slice(0, 3000)}`;
   for (const t of THEMES) if (t.re.test(hay)) for (const [n, i] of t.segments) push(n, i, `Template: sites about ${t.label} usually sell to these.`);
+  const filled = ensureSix(segments, hay);
+  segments.splice(0, segments.length, ...filled);
   const base = (r.keywords.length ? r.keywords : site.keywords).slice(0, 4);
   const searches = base.flatMap((k) => [k, location ? `${k} in ${location}` : `best ${k}`]).slice(0, 8);
   return {

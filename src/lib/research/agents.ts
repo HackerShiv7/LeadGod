@@ -118,7 +118,8 @@ export async function runAgentPipeline(runId: string) {
     i = 2; await set(2, { status: "running", detail: "Defining six campaigns" });
     const segs = strat.segments.slice(0, 6);
     if (strat.segments.length) await db.update(schema.companyProfiles).set({
-      targetIndustries: profile.targetIndustries.length ? profile.targetIndustries : strat.segments.map((s) => s.industry),
+      // A target the user typed always wins over what was suggested.
+      targetIndustries: wanted?.trim() ? [wanted.trim()] : profile.targetIndustries.length ? profile.targetIndustries : strat.segments.map((s) => s.industry),
       ...(first(profile.idealCustomerProfile) ? {} : { idealCustomerProfile: strat.icp }),
     }).where(eq(schema.companyProfiles.companyId, companyId));
     if (!segs.length) {
@@ -148,7 +149,8 @@ export async function runAgentPipeline(runId: string) {
     await set(3, { status: "running", detail: "Searching for businesses" });
     const results: SegmentResult[] = [];
     const provider = "osm" as const;
-    for (const seg of searchable) {
+    // All audiences are searched at the same time (they are different queries), instead of one after another.
+    await mapPool(searchable, 3, async (seg) => {
       const bname = `${seg.name} in ${location}`.slice(0, 60);
       const [existing] = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.name, bname), eq(schema.leadBriefs.archived, false))).limit(1);
       const [brief] = existing ? [existing] : await db.insert(schema.leadBriefs).values({
@@ -159,23 +161,24 @@ export async function runAgentPipeline(runId: string) {
       const sources: ("osm" | "wikidata")[] = ["osm", ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
       let okSources = 0;
-      for (const prov of sources) {
+      await Promise.all(sources.map(async (prov) => {
         try {
           const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: brief.id, kind: "brief", provider: prov, actor });
           await executeJob(job.id);
           okSources++;
         } catch (e) { errs.push(`${prov}: ${(e as Error).message.slice(0, 120)}`); }
-      }
+      }));
       if (!okSources) {
         await db.update(schema.leadBriefs).set({ status: "failed" }).where(eq(schema.leadBriefs.id, brief.id));
         results.push({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
         await set(3, { detail: `${seg.name}: ${errs.join("; ")}` });
-        continue;
+        return;
       }
       const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id));
       results.push({ name: seg.name, industry: seg.industry, briefId: brief.id, found: Number(c.total), qualified: Number(c.q) });
       await set(3, { detail: `${results.length} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
-    }
+    });
+    results.sort((a, b) => searchable.findIndex((x) => x.industry === a.industry) - searchable.findIndex((x) => x.industry === b.industry));
     const totalFound = results.reduce((n, x) => n + x.found, 0);
     await set(3, {
       status: totalFound ? "done" : "skipped", by: "public-web", data: { segments: results, provider },
