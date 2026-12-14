@@ -9,8 +9,11 @@ import { mapPool } from "@/lib/utils";
 import { wikidataSupports } from "@/lib/discovery/wikidata";
 import { osmSupports } from "@/lib/discovery/queries";
 import { features } from "@/lib/core/env";
+import { recordUsage } from "@/lib/core/log";
+import { exaCostCents } from "@/lib/discovery/exa";
 import { findCompetitors } from "./competitors";
 import { readSite, siteFromBrief } from "./site";
+import { trafficFor } from "./traffic";
 import { planStrategy, researchMarket } from "./strategy";
 
 export { readSite } from "./site";
@@ -59,7 +62,7 @@ export async function runAgentPipeline(runId: string) {
     // 1 · research the company
     await set(0, { status: "running", detail: company.website ? `Reading ${company.website}` : "Reading your description" });
     const site = company.website ? await readSite(company.website) : siteFromBrief(company.name, profile.description || profile.productsServices);
-    const r = await researchMarket(site);
+    const [r, traffic] = await Promise.all([researchMarket(site), site.ok ? trafficFor(site.domain) : Promise.resolve(null)]);
     const location = run.input.location || profile.targetRegions[0] || site.location?.place || "";
     const fill: Record<string, unknown> = {};
     if (!first(profile.description) && r.description) fill.description = r.description;
@@ -76,10 +79,10 @@ export async function runAgentPipeline(runId: string) {
     await set(0, {
       status: "done", by: site.ok ? (r.by === "ai" ? "ai" : "public-web") : undefined,
       detail: site.ok ? (r.description ? r.description.slice(0, 240) : `Read ${site.pages.length} page(s) on ${site.domain}. Not enough text to summarise.`) : (site.note ?? "Website could not be read."),
-      chips: keywords,
+      chips: keywords, data: { traffic: traffic ?? null },
       items: [
         site.ok && site.pages.length > 0 && `Read ${site.pages.length} page(s): ${site.pages.map((p) => new URL(p).pathname || "/").join(", ")}`,
-        `Traffic: not available. No traffic data source is connected, so none is shown rather than guessed.`,
+        traffic ? `Traffic: ${traffic.label}. A rank shows popularity, not visit counts.` : `Traffic: not available right now (the Tranco ranking could not be reached or there is no website). Nothing is guessed.`,
         location && `Location: ${location}${site.location && !run.input.location && !profile.targetRegions[0] ? ` (from ${site.location.basis})` : ""}`,
         site.emails.length > 0 && `Contact on site: ${[...site.emails, ...site.phones].join(", ")}`,
         site.socials.length > 0 && `Profiles: ${site.socials.map((s) => new URL(s).hostname.replace(/^www\./, "")).join(", ")}`,
@@ -90,14 +93,15 @@ export async function runAgentPipeline(runId: string) {
     i = 1; await set(1, { status: "running", detail: "Mapping your market" });
     const strat = await planStrategy(site, r, location, wanted?.trim() ?? "");
     // Sites rarely name their rivals, so the keywords are searched on Google: your city first, then state, then country.
-    if (features.webSearch()) {
-      await set(1, { status: "running", detail: "Searching Google for competitors, nearest first" });
+    if (features.webSearch() || features.exa()) {
+      await set(1, { status: "running", detail: "Searching for competitors, nearest first" });
       const cs = await findCompetitors({ keywords: keywords.length ? keywords : strat.searches, location, ownDomain: site.domain, sellerSummary: `${site.name}: ${r.productsServices || r.description}`.slice(0, 400) });
       if (cs.competitors.length) {
+        if (cs.exaSearches) await recordUsage(ws, "exa", "competitor_search", exaCostCents(cs.exaSearches), cs.exaSearches, runId);
         if (!first(profile.competitors)) await db.update(schema.companyProfiles).set({ competitors: cs.competitors.map((c) => c.name).join(", ").slice(0, 600) }).where(eq(schema.companyProfiles.companyId, companyId));
         await set(1, {
           status: "done", by: "public-web",
-          detail: `${cs.competitors.length} competitor(s) found on Google${cs.competitors.length < 10 ? ". Fewer than 10, so try more keywords or a larger place under Adjust" : ""}. Nearest first.`,
+          detail: `${cs.competitors.length} competitor(s) found ${cs.source === "exa" ? `with Exa web search (${cs.exaSearches} search(es), about ${cs.exaSearches} cent(s))${cs.note ? `, because ${cs.note.toLowerCase()}` : ""}` : "on Google"}${cs.competitors.length < 10 ? ". Fewer than 10, so try more keywords or a larger place under Adjust" : ""}. Nearest first.`,
           chips: cs.competitors.map((c) => c.name),
           items: [...cs.perPlace.map((p) => `${p.scope === "city" ? "City" : p.scope === "state" ? "State" : "Country"}: ${p.place}: ${p.found} new`), ...cs.competitors.map((c) => `${c.name} (${c.domain}), found in ${c.scope === "city" ? "your city" : c.scope === "state" ? "your state" : "your country"}`)],
           data: { searches: strat.searches, competitors: cs.competitors },

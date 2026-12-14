@@ -42,6 +42,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const keywords = step("read_site")?.chips?.length ? step("read_site")!.chips! : profile?.keywords ?? [];
   const place = profile?.targetRegions[0];
   const searches = (step("competitors")?.data?.searches ?? []) as string[];
+  const traffic = (step("read_site")?.data?.traffic ?? null) as { rank: number | null } | null;
   const competitors = (step("competitors")?.data?.competitors ?? []) as { name: string; domain: string; url: string; scope: "city" | "state" | "country" | "continent"; place: string }[];
   const campaigns = (step("campaign")?.data?.campaigns ?? []) as CampaignCard[];
   const clusters = (step("audience")?.data?.clusters ?? []) as { name: string; pain: string; rationale: string }[];
@@ -94,7 +95,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                   {profile?.description && <p className="max-w-3xl text-sm">{profile.description}</p>}
                   <div className="flex flex-wrap gap-2 text-sm">
                     {place ? <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1"><MapPin className="h-3.5 w-3.5" />Location: {place}</span> : <span className="rounded-full border border-line px-3 py-1 text-muted">Location: not found</span>}
-                    <span className="rounded-full border border-line px-3 py-1 text-muted" title="No traffic data source is connected, so none is shown rather than guessed.">Traffic: not available</span>
+                    <span className="rounded-full border border-line px-3 py-1 text-muted" title="Tranco ranks the top 1 million sites. It is a popularity rank, not a visit count.">Traffic: {traffic ? (traffic.rank ? `rank #${traffic.rank.toLocaleString("en-US")}` : "not in the top 1M (small)") : "not available"}</span>
                   </div>
                   {keywords.length > 0 && <div><div className="text-xs font-medium uppercase tracking-wide text-muted">Keywords</div><Chips list={keywords} /></div>}
                   <a href="#adjust" className="inline-block text-sm text-accent hover:underline">Wrong company or country? Fix it →</a>
@@ -134,7 +135,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                       </div>
                     );
                   })}
-                  <p className="text-xs text-muted">Found by searching your keywords on Google, nearest first. Check each one before relying on it.</p>
+                  <p className="text-xs text-muted">Found by searching your keywords on the web, nearest first. Check each one before relying on it.</p>
                 </div>
               )}
               {s.key === "campaign" && campaigns.length > 0 && <CampaignCards list={campaigns} />}
