@@ -33,6 +33,9 @@ const schema = z.object({
   HUNTER_API_KEY: z.string().optional(),
   ANYMAILFINDER_API_KEY: z.string().optional(),
 
+  /** Firecrawl: JavaScript-rendered page scraping. */
+  FIRECRAWL_API_KEY: z.string().optional(),
+
   ZEROBOUNCE_API_KEY: z.string().optional(),
   REOON_API_KEY: z.string().optional(),
   ENABLE_SMTP_PROBE: z.enum(["true", "false"]).default("false"),
@@ -67,6 +70,7 @@ export const features = {
   ai: () => Boolean(env.OPENAI_API_KEY) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
+  firecrawl: () => Boolean(env.FIRECRAWL_API_KEY),
   hunter: () => Boolean(env.HUNTER_API_KEY),
   anymailfinder: () => Boolean(env.ANYMAILFINDER_API_KEY),
   gmail: () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
