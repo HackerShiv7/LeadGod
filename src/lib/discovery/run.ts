@@ -114,7 +114,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
         // Web results are only as good as the query, so each one is double-checked against the profession before it is saved.
         if ((q.provider === "exa" || q.provider === "overture") && industry) {
-          const { kept, dropped } = await keepRelevant(industry, list);
+          const { kept, dropped } = await keepRelevant(industry, list, [brief?.leadRequirements, brief?.companySize ? `typical size ${brief.companySize}` : ""].filter(Boolean).join("; "));
           if (dropped.length) await push(jobId, `Removed ${dropped.length} result(s) that are not a ${industry}: ${dropped.slice(0, 3).map((d) => d.name).join(", ")}${dropped.length > 3 ? "..." : ""}`);
           list = kept;
         }

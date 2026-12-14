@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 export type CampaignCard = {
   name: string; industry: string; offer: string; pain: string; criteria: string[]; examples: string[];
   estCompanies: number | null; share: number | null; findable: boolean; estimated: boolean;
+  titles?: string[]; companySize?: string; avoid?: string[];
 };
 
 const ICONS: LucideIcon[] = [Users, GraduationCap, Building2, Handshake, Briefcase, Target];
@@ -58,6 +59,13 @@ export function CampaignCards({ list }: { list: CampaignCard[] }) {
                 {c.criteria.length > 0 && (
                   <div><div className="text-xs font-medium uppercase tracking-wide text-muted">Criteria</div>
                     <ul className="mt-1 space-y-1">{c.criteria.map((x) => <li key={x} className="flex items-start gap-2 text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: `hsl(${h} 80% 62%)` }} />{x}</li>)}</ul></div>
+                )}
+                {(c.companySize || (c.titles?.length ?? 0) > 0 || (c.avoid?.length ?? 0) > 0) && (
+                  <div className="space-y-1 text-xs text-muted">
+                    {c.companySize && <div><span className="font-medium uppercase tracking-wide">Company size</span> · {c.companySize}</div>}
+                    {(c.titles?.length ?? 0) > 0 && <div><span className="font-medium uppercase tracking-wide">Reach</span> · {c.titles!.join(", ")}</div>}
+                    {(c.avoid?.length ?? 0) > 0 && <div><span className="font-medium uppercase tracking-wide">Not a fit</span> · {c.avoid!.join(", ")}</div>}
+                  </div>
                 )}
                 {c.examples.length > 0 && (
                   <div><div className="text-xs font-medium uppercase tracking-wide text-muted">Examples (AI-suggested, unverified)</div>

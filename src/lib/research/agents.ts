@@ -16,7 +16,7 @@ import { exaCostCents } from "@/lib/discovery/exa";
 import { findCompetitors } from "./competitors";
 import { readSite, siteFromBrief } from "./site";
 import { trafficFor } from "./traffic";
-import { planStrategy, researchMarket } from "./strategy";
+import { estimateSizes, planStrategy, researchMarket } from "./strategy";
 
 export { readSite } from "./site";
 export { industriesIn, researchMarket, planStrategy } from "./strategy";
@@ -62,7 +62,7 @@ export async function resumeStaleRuns() {
   await db.update(schema.agentRuns).set({ status: "failed" }).where(and(eq(schema.agentRuns.status, "running"), lt(schema.agentRuns.createdAt, recent)));
 }
 
-export async function runAgentPipeline(runId: string) {
+export async function runAgentPipeline(runId: string, attempt = 0): Promise<void> {
   const [run] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
   if (!run) return;
   const ws = run.workspaceId, companyId = run.companyId;
@@ -83,7 +83,9 @@ export async function runAgentPipeline(runId: string) {
     await set(0, { status: "running", detail: company.website ? `Reading ${company.website}` : "Reading your description" });
     const site = company.website ? await readSite(company.website) : siteFromBrief(company.name, profile.description || profile.productsServices);
     const [r, traffic] = await Promise.all([researchMarket(site), site.ok ? trafficFor(site.domain) : Promise.resolve(null)]);
-    const location = run.input.location || profile.targetRegions[0] || site.location?.place || "";
+    // No place typed and none on the site: search all of India rather than stopping.
+    const placeGiven = run.input.location || profile.targetRegions[0] || site.location?.place || "";
+    const location = placeGiven || "India";
     const fill: Record<string, unknown> = {};
     if (!first(profile.description) && r.description) fill.description = r.description;
     if (!first(profile.productsServices) && r.productsServices) fill.productsServices = r.productsServices;
@@ -137,7 +139,7 @@ export async function runAgentPipeline(runId: string) {
 
     // 3 · define the campaigns: six audiences, each with its offer, pain, criteria and estimated size
     i = 2; await set(2, { status: "running", detail: "Defining six campaigns" });
-    const segs = strat.segments.slice(0, 6);
+    const segs = await estimateSizes(strat.segments.slice(0, 6), location);
     if (strat.segments.length) await db.update(schema.companyProfiles).set({
       // A target the user typed always wins over what was suggested.
       targetIndustries: wanted?.trim() ? [wanted.trim()] : profile.targetIndustries.length ? profile.targetIndustries : strat.segments.map((s) => s.industry),
@@ -155,19 +157,20 @@ export async function runAgentPipeline(runId: string) {
       data: {
         // Sizes are the model's estimates (never database counts); share is each audience's part of the six.
         campaigns: segs.map((s) => ({
-          name: s.name, industry: s.industry, titles: strat.titles, offer: s.offer ?? "", pain: s.pain ?? "", criteria: s.criteria ?? [], examples: s.examples ?? [],
+          name: s.name, industry: s.industry, titles: s.titles?.length ? s.titles : strat.titles, companySize: s.companySize ?? "", avoid: s.avoid ?? [], offer: s.offer ?? "", pain: s.pain ?? "", criteria: s.criteria ?? [], examples: s.examples ?? [],
           estCompanies: s.estCompanies ?? null, share: totalEst && s.estCompanies != null ? Math.round((s.estCompanies / totalEst) * 100) : null,
-          findable: isFindable(s.industry), estimated: strat.by === "ai" && s.estCompanies != null,
+          findable: isFindable(s.industry), estimated: s.estCompanies != null,
         })),
       },
     });
 
     // 4 · find potential customers, one search per segment
     i = 3;
-    if (!location) { await skipFrom(3, "Could not tell where you sell (no address on your site). Enter a place under Adjust and re-run."); return; }
+    // Nothing to base a search on: the site could not be read and no target was typed. Stop instead of searching template audiences.
+    if (!site.ok && !wanted?.trim()) { await skipFrom(3, "Your website could not be read and no target was typed, so there is nothing to search for. Type a target such as “dental clinic” under Adjust and re-run."); return; }
     const searchable = segs.filter((x) => isFindable(x.industry)).slice(0, 6);
     if (!searchable.length && !features.exa()) { await skipFrom(3, "None of these audiences appear in public business listings (OpenStreetMap, Wikidata), so there is nothing to search yet. Run an approved Exa search from Discovery, or target a business type under Adjust."); return; }
-    await set(3, { status: "running", detail: "Searching for businesses" });
+    await set(3, { status: "running", detail: placeGiven ? "Searching for businesses" : "No place found on your site, so searching all of India" });
     const results: SegmentResult[] = [];
     const provider = "osm" as const;
     // All audiences are searched at the same time (they are different queries), instead of one after another.
@@ -176,7 +179,8 @@ export async function runAgentPipeline(runId: string) {
       const [existing] = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.name, bname), eq(schema.leadBriefs.archived, false))).limit(1);
       const [brief] = existing ? [existing] : await db.insert(schema.leadBriefs).values({
         workspaceId: ws, companyId, name: bname, description: `Find ${seg.name.toLowerCase()} in ${location}. ${seg.rationale}`.slice(0, 400),
-        targetLocation: location, targetIndustry: seg.industry, executionMode: "RUN_NOW", status: "queued", dailyLeadTarget: 20,
+        targetLocation: location, targetIndustry: seg.industry, companySize: (seg.companySize ?? "").slice(0, 40),
+        leadRequirements: [...(seg.criteria ?? []).map((c) => `must: ${c}`), ...(seg.avoid ?? []).map((a) => `not a fit: ${a}`)].join("; ").slice(0, 500), executionMode: "RUN_NOW", status: "queued", dailyLeadTarget: 20,
       }).returning();
       return brief;
     };
@@ -276,6 +280,14 @@ export async function runAgentPipeline(runId: string) {
     await audit(ws, actor, "pipeline.completed", { type: "agent_run", id: runId }, { segments: results.length });
     await save("done");
   } catch (e) {
+    console.error(`[pipeline] step ${i + 1} failed (attempt ${attempt + 1}):`, e);
+    // A failure is usually a short-lived problem (a busy database, a slow model, a dropped connection). Everything the pipeline writes
+    // is safe to repeat, so run it again twice, with a pause, before giving up. The page keeps showing "running" meanwhile.
+    if (attempt < 2) {
+      await set(i, { status: "running", detail: `${friendlyError(e)} Trying again automatically.` }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 8000 * (attempt + 1)));
+      return runAgentPipeline(runId, attempt + 1);
+    }
     await set(i, { status: "failed", detail: friendlyError(e) });
     for (let k = i + 1; k < steps.length; k++) steps[k] = { ...steps[k], status: "skipped", detail: "Skipped because an earlier step failed." };
     await save("failed");

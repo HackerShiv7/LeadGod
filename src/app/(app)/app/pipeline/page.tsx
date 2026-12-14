@@ -47,7 +47,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   // Runs saved before the six-audience update lack most of these fields, so fill in safe defaults.
   const campaigns: CampaignCard[] = ((step("campaign")?.data?.campaigns ?? []) as Partial<CampaignCard>[]).map((c) => ({
     name: c.name ?? "Audience", industry: c.industry ?? "", offer: c.offer ?? "", pain: c.pain ?? "", criteria: c.criteria ?? [], examples: c.examples ?? [],
-    estCompanies: c.estCompanies ?? null, share: c.share ?? null, findable: Boolean(c.findable), estimated: Boolean(c.estimated),
+    titles: c.titles ?? [], companySize: c.companySize ?? "", avoid: c.avoid ?? [], estCompanies: c.estCompanies ?? null, share: c.share ?? null, findable: Boolean(c.findable), estimated: Boolean(c.estimated),
   }));
 
   const DC = schema.discoveredCompanies;
