@@ -18,6 +18,11 @@ const schema = z.object({
   OPENAI_BASE_URL: z.string().default("https://api.openai.com/v1"),
   OPENAI_MODEL: z.string().default("gpt-4.1-mini"),
 
+  /** Optional second model (for example Llama on Groq), used automatically when the main one is rate-limited or failing. */
+  LLAMA_API_KEY: z.string().optional(),
+  LLAMA_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
+  LLAMA_MODEL: z.string().default("llama-3.3-70b-versatile"),
+
   EXA_API_KEY: z.string().optional(),
   EXA_COST_PER_SEARCH_CENTS: z.coerce.number().default(1),
   OVERPASS_URL: z.string().default("https://overpass-api.de/api/interpreter"),
@@ -68,7 +73,7 @@ export const env = {
 };
 
 export const features = {
-  ai: () => Boolean(env.OPENAI_API_KEY) && env.DEMO_MODE !== "on",
+  ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),
