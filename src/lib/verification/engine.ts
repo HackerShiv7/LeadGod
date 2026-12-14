@@ -78,16 +78,6 @@ async function externalVerify(email: string): Promise<{ provider: string; status
       }
       await refused("ZeroBounce", r);
     }
-    if (env.REOON_API_KEY) {
-      const r = await fetch(`https://emailverifier.reoon.com/api/v1/verify?${new URLSearchParams({ email, key: env.REOON_API_KEY, mode: "quick" })}`, { signal: AbortSignal.timeout(25_000) });
-      if (r.ok) {
-        const j = (await r.json()) as { status?: string };
-        const s = j.status ?? "unknown";
-        providerProblem = null;
-        return { provider: "reoon", raw: s, status: s === "safe" || s === "valid" ? "VERIFIED" : s === "invalid" || s === "disabled" ? "INVALID" : "RISKY" };
-      }
-      await refused("Reoon", r);
-    }
   } catch { /* provider outage: fall back to local checks */ }
   return null;
 }
@@ -118,7 +108,7 @@ export async function verifyEmail(email: string, ctx: { publishedOnSite?: boolea
   if (ctx.finder) return { ...common, status: ctx.finder.status === "valid" ? "VERIFIED" : "RISKY", deliverable: ctx.finder.status === "valid", method: "finder", provider: ctx.finder.provider, details: { reason: ctx.finder.status === "valid" ? `${ctx.finder.provider} confirmed this mailbox; MX valid.` : `${ctx.finder.provider} found this address but could not confirm the mailbox.`, mx: mx.host } };
   if (ROLE.test(local)) return { ...common, status: ctx.publishedOnSite ? "VERIFIED" : "RISKY", deliverable: Boolean(ctx.publishedOnSite), method: "mx+role", provider: "local", details: { reason: ctx.publishedOnSite ? "Role address published on the company's own site; MX valid" : "Role address (shared inbox) not confirmed", mx: mx.host } };
   if (ctx.publishedOnSite && !ctx.guessed) return { ...common, status: "VERIFIED", deliverable: true, method: "mx+published", provider: "local", details: { reason: "Published on the company's own website; MX valid. Mailbox not probed.", mx: mx.host } };
-  return { ...common, status: "GUESS", deliverable: false, method: "mx+pattern", provider: "local", details: { reason: "Pattern-based guess; MX valid but the mailbox is unconfirmed. Add a verification provider key to confirm.", mx: mx.host } };
+  return { ...common, status: "GUESS", deliverable: false, method: "mx+pattern", provider: "local", details: { reason: "Free built-in check passed (syntax and a working mail server), but the mailbox itself is unconfirmed.", mx: mx.host } };
 }
 
 export const SENDABLE: VerifyStatus[] = ["VERIFIED"];

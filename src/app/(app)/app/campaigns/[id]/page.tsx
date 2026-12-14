@@ -93,7 +93,7 @@ export default async function CampaignReview({ params, searchParams }: { params:
               </div>
               <Field label="Tone"><Input name="tone" defaultValue={c.tone} disabled={!editable} /></Field>
               <Field label="Call to action"><Input name="cta" defaultValue={c.cta} disabled={!editable} /></Field>
-              <label className="flex items-start gap-2 text-xs text-muted"><input type="checkbox" name="allowRisky" defaultChecked={c.allowRisky} disabled={!editable} className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" />Also allow RISKY addresses (role inboxes, doubtful). Not recommended.</label>
+              <label className="flex items-start gap-2 text-xs text-muted"><input type="checkbox" name="allowRisky" defaultChecked={c.allowRisky} disabled={!editable} className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" />Also send to unconfirmed addresses (RISKY or GUESS: working mail server, mailbox not confirmed). Some may bounce.</label>
               {editable && <Submit variant="secondary" className="w-full">Save settings</Submit>}
             </form>
             <div className="border-t border-line p-5 text-xs text-muted">{acct ? <>Window: {acct.officeHoursStart}–{acct.officeHoursEnd} {acct.timezone}. Mailbox limits: {acct.dailyLimit}/day, {acct.hourlyLimit}/hour.{acct.provider === "dryrun" && <> <Badge tone="warn">Dry run: nothing is delivered</Badge></>}</> : "Choose a mailbox to see send limits."}</div>

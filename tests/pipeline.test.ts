@@ -63,7 +63,7 @@ describe("end-to-end on demo providers", () => {
     await expect(startCampaign(ws, campaignId, "user1")).rejects.toThrow(/No lead is ready/);
     const [gcl] = await db.select().from(S.campaignLeads).where(eq(S.campaignLeads.contactId, guess.id));
     expect(gcl.status).toBe("blocked");
-    expect(gcl.blockedReason).toMatch(/only verified/i);
+    expect(gcl.blockedReason).toMatch(/does not allow unconfirmed/i);
 
     const good = (await db.select().from(S.contacts).where(and(eq(S.contacts.workspaceId, ws), eq(S.contacts.emailStatus, "VERIFIED"))))[0];
     expect(good).toBeTruthy();

@@ -22,7 +22,7 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
     ["AI model (OpenAI-compatible)", features.ai(), `Model ${env.OPENAI_MODEL}. Without a key, emails use a plain template and queries use rules. Output is labeled.`],
     ["OpenStreetMap discovery", true, "Free. No key needed."],
     ["Exa web search", features.exa(), "Paid. Searches show a cost estimate and need your approval."],
-    ["Email verification provider", Boolean(env.ZEROBOUNCE_API_KEY || env.REOON_API_KEY), "ZeroBounce or Reoon. Without one, only DNS/MX checks run."],
+    ["Email verification provider", true, "Free built-in checks always run (syntax, disposable domains, mail server). Add ZEROBOUNCE_API_KEY only if you want mailbox-level confirmation."],
     ["Gmail OAuth", features.gmail(), "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET."],
     ["Microsoft 365 OAuth", features.microsoft(), "Set MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET."],
     ["Digest email (SMTP)", features.digestMail(), "Set DIGEST_SMTP_URL to email daily digests."],

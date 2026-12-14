@@ -31,8 +31,9 @@ export function preSendGate(i: GateInput): { ok: boolean; reasons: string[] } {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.to)) r.push("Recipient address is malformed");
   if (i.suppressed) r.push("Recipient is suppressed or unsubscribed");
   if (i.emailStatus === "INVALID") r.push("Email is INVALID");
-  else if (i.emailStatus === "GUESS" || i.emailStatus === "UNKNOWN") r.push(`Email is ${i.emailStatus}: only verified addresses can be sent to`);
-  else if (i.emailStatus === "RISKY" && !i.campaignAllowsRisky) r.push("Email is RISKY and this campaign does not allow risky addresses");
+  else if (i.emailStatus === "UNKNOWN") r.push("Email has not been checked: only checked addresses can be sent to");
+  // Without a paid checker most addresses are RISKY or GUESS. They are sent to only when this campaign explicitly opts in.
+  else if ((i.emailStatus === "RISKY" || i.emailStatus === "GUESS") && !i.campaignAllowsRisky) r.push(`Email is ${i.emailStatus} and this campaign does not allow unconfirmed addresses`);
   if (i.isDemoContact && i.mailboxProvider !== "dryrun") r.push("Demo contacts can only be used with the dry-run mailbox");
   if (!i.isDemoContact && i.mailboxProvider === "dryrun") { /* allowed: rehearsal with real contact, nothing is delivered */ }
   if (!i.subject.trim()) r.push("Subject is empty");

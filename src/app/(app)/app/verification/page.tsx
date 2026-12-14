@@ -35,13 +35,13 @@ export default async function Verification({ searchParams }: { searchParams: Pro
   const ver = rows.length ? await db.select().from(schema.emailVerifications).where(eq(schema.emailVerifications.workspaceId, ws)).orderBy(desc(schema.emailVerifications.verifiedAt)).limit(300) : [];
   const latest = new Map<string, (typeof ver)[number]>();
   for (const v of ver) if (v.contactId && !latest.has(v.contactId)) latest.set(v.contactId, v);
-  const provider = env.ZEROBOUNCE_API_KEY ? "ZeroBounce" : env.REOON_API_KEY ? "Reoon" : null;
+  const provider = env.ZEROBOUNCE_API_KEY ? "ZeroBounce" : null;
   return (
     <>
       <PageHeader title="Email verification" description="Only VERIFIED addresses are sendable. Verified means: valid syntax, working mail server, and either confirmed by a provider or published by the company itself." />
       <Flash ok={sp.ok} err={sp.err} />
       {provider && verificationProviderProblem() && <div className="mb-5"><Notice tone="warn">{verificationProviderProblem()!.provider} refused the request ({verificationProviderProblem()!.message}). Check the key in the server .env. Until it works, only addresses published on the company's own site count as verified.</Notice></div>}
-      {!provider && <div className="mb-5"><Notice tone="info">No verification provider key is set (ZEROBOUNCE_API_KEY or REOON_API_KEY). Pattern-based guesses stay GUESS and can't be sent to. Addresses published on a company's own site are verified using DNS/MX checks only; mailboxes are not probed.</Notice></div>}
+      {!provider && <div className="mb-5"><Notice tone="info">Using the free built-in checks (syntax, disposable domains, working mail server). Every email found is listed below. Unconfirmed ones stay RISKY or GUESS and are sent to only when a campaign allows it.</Notice></div>}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(["VERIFIED", "RISKY", "GUESS", "INVALID"] as const).map((s) => <Link key={s} href={`/app/verification?status=${s}`}><Stat label={s.charAt(0) + s.slice(1).toLowerCase()} value={t[s] ?? 0} /></Link>)}
       </div>

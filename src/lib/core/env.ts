@@ -45,7 +45,6 @@ const schema = z.object({
   FIRECRAWL_API_KEY: z.string().optional(),
 
   ZEROBOUNCE_API_KEY: z.string().optional(),
-  REOON_API_KEY: z.string().optional(),
   ENABLE_SMTP_PROBE: z.enum(["true", "false"]).default("false"),
 
   GOOGLE_CLIENT_ID: z.string().optional(),
