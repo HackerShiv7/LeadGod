@@ -8,7 +8,7 @@ import { wikidataSupports } from "@/lib/discovery/wikidata";
 export const GUEST_BACKGROUND_MAX = 120;
 
 /**
- * Runs in the worker after a demo visitor's first pass. Looks for more companies with different queries (exploration),
+ * Runs in the worker after a demo visitor's first pass. Looks for more companies with different queries (a wider pass of the same audience),
  * and each new company is analysed the same way as the first ones: website → people, emails, phone numbers → public databases → LinkedIn and social results.
  */
 export async function deepenGuest(ws: string, companyId: string) {
@@ -22,7 +22,7 @@ export async function deepenGuest(ws: string, companyId: string) {
     for (const provider of providers) {
       if ((await total()) >= GUEST_BACKGROUND_MAX) return;
       try {
-        const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: b.id, kind: "exploration", provider, actor: { type: "system" } });
+        const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: b.id, kind: "brief", provider, actor: { type: "system" } });
         if (job.status === "pending") await executeJob(job.id);
       } catch (e) { console.error("[deepen]", provider, (e as Error).message.slice(0, 120)); }
     }
