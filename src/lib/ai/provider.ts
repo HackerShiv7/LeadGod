@@ -119,9 +119,12 @@ type Out<S extends z.ZodTypeAny> = Awaited<ReturnType<typeof generateJsonOnce<S>
 
 async function generateJsonAcrossModels<S extends z.ZodTypeAny>(opts: Opts<S>): Promise<Out<S>> {
   let last: unknown = new AIError("AI provider not configured");
+  // One call never spends more than 90 s walking through models, so a pipeline step cannot sit on a slow AI service.
+  const deadline = Date.now() + 90_000;
   for (const target of ordered(forTask(opts.name, targets()))) {
+    if (Date.now() > deadline) { last = new AIError("AI providers took too long, so the call was stopped."); break; }
     let mode: "schema" | "object" = "schema";
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 3 && Date.now() <= deadline; attempt++) {
       try { return await generateJsonOnce(target, mode, opts); }
       catch (e) {
         last = e;

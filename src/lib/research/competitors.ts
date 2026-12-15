@@ -32,9 +32,11 @@ export async function findCompetitors(opts: { keywords: string[]; location: stri
   const kws = opts.keywords.map((k) => k.trim()).filter(Boolean).slice(0, 3);
   if (!kws.length) return { competitors: [], perPlace: [], queries: 0, exaSearches: 0, source: "none", note: "No keywords to search with." };
   let rungs: Rung[] = [];
-  try { if (opts.location) rungs = await placeLadder(opts.location); } catch { /* search without a place below */ }
+  try { if (opts.location) rungs = await Promise.race([placeLadder(opts.location), new Promise<Rung[]>((_, no) => setTimeout(() => no(new Error("place lookup timed out")), 12_000))]); } catch { /* search without a place below */ }
   if (!rungs.length) rungs = [{ scope: "country", label: "" }];
 
+  // The whole step has a time budget, so one slow service can never keep the run on "Explore competitors".
+  const deadline = Date.now() + 60_000;
   const found = new Map<string, Competitor>();
   const perPlace: CompetitorSearch["perPlace"] = [];
   let queries = 0, exaSearches = 0, googleError = "";
@@ -50,14 +52,18 @@ export async function findCompetitors(opts: { keywords: string[]; location: stri
     return n;
   };
   for (const r of rungs) {
-    if (found.size >= target) break;
+    if (found.size >= target || Date.now() > deadline) break;
     let added = 0;
     if (googleOk) {
-      for (const k of kws) {
-        if (found.size >= target) break;
-        try { queries++; added += take(await webSearch(r.label ? `${k} company in ${r.label}` : `${k} company`, { country: r.countryCode }), r); }
-        catch (e) { googleOk = false; googleError = (e as Error).message; break; }
+      // The keywords are searched at the same time, so one rung costs one wait instead of three.
+      const runs = await Promise.allSettled(kws.map((k) => webSearch(r.label ? `${k} company in ${r.label}` : `${k} company`, { country: r.countryCode })));
+      queries += kws.length;
+      for (const x of runs) {
+        if (x.status === "fulfilled") added += take(x.value, r);
+        else { googleOk = false; googleError ||= (x.reason as Error).message; }
       }
+      // One bad answer is not worth abandoning Google for if the others worked.
+      if (!googleError || found.size > 0) googleOk = true;
     }
     // Google is not set up or refused (for example a 403): fall back to Exa company search, one query per place.
     if (!googleOk && features.exa() && exaSearches < EXA_MAX && found.size < target) {
@@ -76,15 +82,20 @@ export async function findCompetitors(opts: { keywords: string[]; location: stri
   // With an AI key, drop results that are clearly not rivals (media, tools, unrelated shops).
   if (aiEnabled() && list.length > 5) {
     try {
-      const { data } = await generateJson({
+      const { data } = await withLimit(generateJson({
         name: "competitor_filter", schema: keepSchema, temperature: 0,
         system: "You filter web search results. Keep only domains that are plausible direct competitors of the seller (they sell a similar product or service). Drop news sites, directories, marketplaces, tools and unrelated businesses. Return the kept domains exactly as given.",
         user: `Seller: ${opts.sellerSummary}\n\n${untrusted("search results", list.map((c) => `${c.domain} | ${c.name}`).join("\n"), 4000)}`,
-      });
+      }), 25_000);
       const keep = new Set(data.keep.map((x) => x.toLowerCase()));
       const filtered = list.filter((c) => keep.has(c.domain));
       if (filtered.length >= 3) list = filtered;
     } catch { /* keep the unfiltered list */ }
   }
   return { competitors: list.slice(0, target), perPlace, queries, exaSearches, source, note: googleError ? `Google search failed (${googleError}).` : undefined };
+}
+
+/** Gives a slow call a fixed time to answer; after that it counts as failed and the caller carries on without it. */
+function withLimit<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("timed out")), ms))]);
 }

@@ -13,7 +13,7 @@ export async function webSearch(query: string, opts: { country?: string; num?: n
   if (env.SERPER_API_KEY) {
     const res = await fetch("https://google.serper.dev/search", {
       method: "POST", headers: { "content-type": "application/json", "x-api-key": env.SERPER_API_KEY },
-      body: JSON.stringify({ q: query, num, ...(opts.country ? { gl: opts.country.toLowerCase() } : {}) }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ q: query, num, ...(opts.country ? { gl: opts.country.toLowerCase() } : {}) }), signal: AbortSignal.timeout(12_000),
     });
     if (!res.ok) throw new Error(`Serper ${res.status}`);
     const j = (await res.json()) as { organic?: { title?: string; link?: string; snippet?: string }[] };
