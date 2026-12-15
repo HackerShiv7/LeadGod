@@ -628,6 +628,13 @@ export const autopilotSettings = sqliteTable("autopilot_settings", {
   updatedAt: updatedAt(),
 });
 
+/** Map search answers kept for a week, so the same search (same place, same business type) is instant the next time. */
+export const overpassCache = sqliteTable("overpass_cache", {
+  key: text("key").primaryKey(),
+  body: text("body").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
 export const scheduledJobs = sqliteTable(
   "scheduled_jobs",
   {

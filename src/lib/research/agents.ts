@@ -232,15 +232,18 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     }).catch((e) => console.error("[pipeline] search", (e as Error).message));
     if (isGuest) {
       // Demo: move on once 30 companies are analysed AND at least 10 emails and 10 phone numbers are found (the number of companies can be anything).
+      const started = Date.now();
+      // After 2 minutes the 10-phone minimum is dropped (10 emails and 30 companies are still needed); after 4 minutes the demo moves on with what it has.
       const enough = async () => {
+        if (Date.now() - started > 240_000) return true;
         const ids = results.map((x) => x.briefId);
         if (!ids.length) return false;
         const DC = schema.discoveredCompanies;
         const [c] = await db.select({ n: sql<number>`count(*)`, ph: sql<number>`coalesce(sum(case when ${DC.phone} is not null and ${DC.phone} != '' then 1 else 0 end),0)` }).from(DC).where(and(inArray(DC.briefId, ids), sql`${DC.analyzedAt} is not null`));
         const [e] = await db.select({ n: sql<number>`count(*)` }).from(schema.contacts).innerJoin(DC, sql`${DC.id} = ${schema.contacts.discoveredCompanyId}`).where(and(inArray(DC.briefId, ids), sql`${schema.contacts.email} is not null`));
-        return Number(c.n) >= PREVIEW.total && Number(e.n) >= 10 && Number(c.ph) >= 10;
+        return Number(c.n) >= PREVIEW.total && Number(e.n) >= 10 && (Number(c.ph) >= 10 || Date.now() - started > 120_000);
       };
-      const ready = (async () => { for (let t = 0; t < 150; t++) { await new Promise((r) => setTimeout(r, 3000)); if (await enough()) return; } })();
+      const ready = (async () => { for (let t = 0; t < 100; t++) { await new Promise((r) => setTimeout(r, 3000)); if (await enough()) return; } })();
       await Promise.race([searchAll, ready]);
       advanced = true;
       // The first pass ended but there are still fewer than 10 emails or phones: widen the free map search a little, a few times at most.

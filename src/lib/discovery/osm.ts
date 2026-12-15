@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { env } from "@/lib/core/env";
+import { db, schema } from "@/lib/db";
 import type { Candidate } from "./types";
 
 /** Industry words → OpenStreetMap tag filters. Extend freely. */
@@ -61,7 +64,7 @@ export async function searchOsm(opts: { industry: string; location: string; limi
     const box = `${s2},${w2},${n2},${e2}`;
     body = `[out:json][timeout:45];(${tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](${box});nwr["${t.key}"="${t.value}"]["contact:website"](${box});nwr["${t.key}"="${t.value}"]["phone"](${box});`).join("")});out tags center ${opts.limit * 2};`;
   }
-  const data = await overpassGate(() => overpassPost(body));
+  const data = await cachedOverpass(body);
   const out: Candidate[] = [];
   for (const el of data.elements) {
     const t = el.tags ?? {};
@@ -104,6 +107,21 @@ type OverpassData = { elements: { type: string; id: number; lat?: number; lon?: 
  * The public Overpass servers are often busy (429/502/504) or slow. Ask the first; if it errors, or has not answered after 9 s,
  * ask the next at the same time and use whichever replies first. The slower requests are cancelled.
  */
+const CACHE_MS = 7 * 24 * 3600_000;
+/** The same question to the map servers is answered from our own copy for a week. Empty answers are not kept. */
+async function cachedOverpass(body: string): Promise<OverpassData> {
+  const key = createHash("sha256").update(body).digest("hex");
+  try {
+    const [hit] = await db.select().from(schema.overpassCache).where(eq(schema.overpassCache.key, key));
+    if (hit && Date.now() - hit.createdAt < CACHE_MS) return JSON.parse(hit.body) as OverpassData;
+  } catch { /* a cache problem must never stop a search */ }
+  const data = await overpassGate(() => overpassPost(body));
+  if (data.elements.length) {
+    try { await db.insert(schema.overpassCache).values({ key, body: JSON.stringify(data), createdAt: Date.now() }).onConflictDoUpdate({ target: schema.overpassCache.key, set: { body: JSON.stringify(data), createdAt: Date.now() } }); } catch { /* ignore */ }
+  }
+  return data;
+}
+
 /** At most four map queries at once, so many searches running together stay polite to the free public servers. */
 let active = 0;
 const waiting: (() => void)[] = [];

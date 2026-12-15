@@ -35,7 +35,6 @@ const targets = (): Target[] => [
   ...(env.LLAMA_API_KEY ? models(env.LLAMA_MODEL).map((model) => ({ baseUrl: env.LLAMA_BASE_URL, apiKey: env.LLAMA_API_KEY as string, model })) : []),
   ...(env.OPENROUTER_API_KEY ? models(env.OPENROUTER_MODEL).map((model) => ({ baseUrl: "https://openrouter.ai/api/v1", apiKey: env.OPENROUTER_API_KEY as string, model })) : []),
   ...(env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN ? models(env.CLOUDFLARE_AI_MODEL).map((model) => ({ baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`, apiKey: env.CLOUDFLARE_AI_TOKEN as string, model })) : []),
-  ...(env.MISTRAL_API_KEY ? models(env.MISTRAL_MODEL).map((model) => ({ baseUrl: "https://api.mistral.ai/v1", apiKey: env.MISTRAL_API_KEY as string, model })) : []),
   ...(env.NVIDIA_API_KEY ? models(env.NVIDIA_MODEL).map((model) => ({ baseUrl: "https://integrate.api.nvidia.com/v1", apiKey: env.NVIDIA_API_KEY as string, model })) : []),
   ...(env.EXTRA_LLM_URL && env.EXTRA_LLM_KEY ? models(env.EXTRA_LLM_MODEL).map((model) => ({ baseUrl: env.EXTRA_LLM_URL as string, apiKey: env.EXTRA_LLM_KEY as string, model })) : []),
   ...(env.LOCAL_LLM_URL ? models(env.LOCAL_LLM_MODEL).map((model) => ({ baseUrl: env.LOCAL_LLM_URL as string, apiKey: env.LOCAL_LLM_KEY || "local", model })) : []),
