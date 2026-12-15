@@ -41,6 +41,7 @@ const schema = z.object({
   /** Most the automatic worldwide top-up may spend on Exa per day, across all runs. */
   EXA_DAILY_CAP_CENTS: z.coerce.number().default(300),
   EXA_API_KEY: z.string().optional(),
+  GEOAPIFY_API_KEY: z.string().optional(),
   EXA_COST_PER_SEARCH_CENTS: z.coerce.number().default(1),
   OVERPASS_URL: z.string().default("https://overpass-api.de/api/interpreter"),
   WIKIDATA_URL: z.string().default("https://query.wikidata.org/sparql"),
@@ -103,6 +104,7 @@ export const env = {
 export const features = {
   ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.OPENROUTER_API_KEY || env.NVIDIA_API_KEY || (env.EXTRA_LLM_URL && env.EXTRA_LLM_KEY) || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
+  geoapify: () => Boolean(env.GEOAPIFY_API_KEY),
   billing: () => Boolean(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),

@@ -209,7 +209,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
       await setSearch({ data: { segments: results, provider } });
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
-      const sources: ("overture" | "osm" | "wikidata" | "serper")[] = [...(features.webSearch() && tier === "paid" ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
+      const sources: ("overture" | "osm" | "wikidata" | "serper" | "geoapify")[] = [...(features.geoapify() && tier === "paid" ? ["geoapify" as const] : []), ...(features.webSearch() && tier === "paid" ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
       let okSources = 0;
       await Promise.all(sources.map(async (prov) => {

@@ -14,6 +14,7 @@ import { removeKeyword, runPipeline } from "../actions/pipeline";
 import { STEP_DEFS, type SegmentResult } from "@/lib/research/agents";
 import { cn } from "@/lib/utils";
 import { DemoLinkButton } from "@/components/app/demo-link-button";
+import { rateLead } from "../actions/feedback";
 import { LiveTotals } from "@/components/app/live-totals";
 import { GuestFeed } from "@/components/app/guest-feed";
 import { maskEmail, maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
@@ -160,7 +161,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
               </div>
               {tab === "companies" && guest && <GuestFeed rows={found.map((l) => ({ id: l.id, name: l.name, website: l.website, city: l.city }))} running={running} />}
               {tab === "companies" && !guest && <ul className="divide-y divide-line">{found.map((l) => (
-                <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="truncate font-medium">{l.name}</div><div className="truncate text-xs text-muted">{[l.website?.replace(/^https?:\/\//, ""), l.city].filter(Boolean).join(" · ")}</div></div><span className="ml-auto"><Badge>{l.status}</Badge></span></li>
+                <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="truncate font-medium">{l.name}</div><div className="truncate text-xs text-muted">{[l.website?.replace(/^https?:\/\//, ""), l.city].filter(Boolean).join(" · ")}</div></div><span className="ml-auto flex items-center gap-2"><Badge>{l.status}</Badge>{(["good", "bad"] as const).map((v) => (<form key={v} action={rateLead}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="verdict" value={v} /><button type="submit" title={v === "good" ? "Good lead" : "Bad lead: never save it again"} aria-label={v === "good" ? "Mark as good lead" : "Mark as bad lead"} className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-raised">{v === "good" ? "Good" : "Bad"}</button></form>))}</span></li>
               ))}</ul>}
               {tab === "phones" && <ul className="divide-y divide-line">{phones.length === 0 && <li className="p-4 text-sm text-muted">No phone numbers found yet.</li>}{phones.map(({ l, e }, pi) => { const hidden = guest && tierOf(pi) !== "open"; const wa = canHaveWhatsApp(e); return (
                 <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className={cn("truncate font-medium", hidden && "blur-[3px] select-none")}>{hidden ? maskText(l.name) : l.name}</div><div className="truncate text-xs text-muted">{l.city}</div></div><span className={cn("ml-auto tabular-nums", hidden && "blur-[3px] select-none")}>{hidden ? "+91 ••••• •••••" : prettyPhone(e)}</span><span className={cn("rounded-full px-2 py-0.5 text-xs", wa ? "bg-ok/15 text-ok" : "bg-raised text-muted")}>{wa ? "WhatsApp" : "Landline"}</span></li>

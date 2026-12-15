@@ -18,7 +18,7 @@ export async function deepenPaid(ws: string, companyId: string) {
   const briefs = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.workspaceId, ws), eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.archived, false)));
   for (const b of briefs) await db.update(schema.leadBriefs).set({ dailyLeadTarget: 30 }).where(eq(schema.leadBriefs.id, b.id));
   for (const b of briefs) {
-    const providers = ["osm", ...(wikidataSupports(b.targetIndustry) ? ["wikidata"] : []), ...(features.webSearch() ? ["serper"] : [])] as ("osm" | "wikidata" | "serper")[];
+    const providers = ["osm", ...(wikidataSupports(b.targetIndustry) ? ["wikidata"] : []), ...(features.webSearch() ? ["serper"] : []), ...(features.geoapify() ? ["geoapify"] : [])] as ("osm" | "wikidata" | "serper" | "geoapify")[];
     for (const provider of providers) {
       if ((await total()) >= BACKGROUND_MAX) return;
       try {

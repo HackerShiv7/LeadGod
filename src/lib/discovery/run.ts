@@ -1,6 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { overtureLadder } from "./overture";
+import { learned } from "@/lib/learning/feedback";
 import { serperLadder } from "./serper";
+import { geoapifyLadder } from "./geoapify";
 import { keepRelevant } from "./relevance";
 import { db, schema } from "@/lib/db";
 import { activity, audit, recordUsage } from "@/lib/core/log";
@@ -22,7 +24,7 @@ const PER_QUERY = 40;
 /** Exa charges more past 25 results per search, so web searches stay at 25. */
 const EXA_PER_QUERY = 25;
 
-export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : p === "overture" ? features.scraper() : p === "serper" ? features.webSearch() : true);
+export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : p === "overture" ? features.scraper() : p === "serper" ? features.webSearch() : p === "geoapify" ? features.geoapify() : true);
 
 /** Create a job and its planned queries. Paid providers wait for approval. */
 export async function createDiscoveryJob(opts: {
@@ -80,7 +82,7 @@ export async function osmLadder(industry: string, location: string, limit: numbe
       for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) out.push([s + ((n - s) * i) / k, w + ((e - w) * j) / k, s + ((n - s) * (i + 1)) / k, w + ((e - w) * (j + 1)) / k]);
       return out;
     };
-    const jobs: { r: Rung; tile?: [number, number, number, number]; label: string }[] = [];
+    const jobs: { r: Rung; tile?: [number, number, number, number]; label: string; around?: { lat: number; lon: number; radiusM: number } }[] = [];
     // Not city by city: the state the place belongs to and the whole country are searched. The city is inside the state, so nearby results still come first (sorted by distance below).
     const wide = rungs.filter((r) => r.scope === "state" || r.scope === "country");
     for (const r of wide.length ? wide : rungs) {
@@ -89,7 +91,10 @@ export async function osmLadder(industry: string, location: string, limit: numbe
       else jobs.push({ r, label: `${r.scope} "${r.label}"` });
     }
     const perShard = Math.max(6, Math.ceil(limit / 2));
-    const results = await Promise.allSettled(jobs.map((j) => searchOsm({ industry, location: j.r.scope === "city" ? location : j.r.label, limit: perShard, area: j.r.osm, tile: j.tile, limitMs: 20_000 })));
+    // One more quick query for the 30 km around the place, so the closest businesses are always in the answer.
+    const near = await originOf(location).catch(() => null);
+    if (near) jobs.unshift({ r: rungs[0], label: `nearby 30 km of "${location}"`, around: { lat: near.lat, lon: near.lon, radiusM: 30_000 } });
+    const results = await Promise.allSettled(jobs.map((j) => searchOsm({ industry, location: j.r.scope === "city" ? location : j.r.label, limit: perShard, area: j.around ? undefined : j.r.osm, tile: j.tile, limitMs: 20_000, around: j.around })));
     const all: Candidate[] = [];
     for (let i = 0; i < jobs.length; i++) {
       const res = results[i];
@@ -141,19 +146,23 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         const location = String(q.params.location ?? "");
         let isDemo = false;
         const origin = location ? await originOf(location).catch(() => null) : null;
+        const lessons = await learned(ws, job.companyId);
         let list;
         if (q.provider === "osm") list = await osmLadder(industry, location, perQuery, (s) => push(jobId, s));
         else if (q.provider === "overture") list = await overtureLadder(industry, location, perQuery, (s) => push(jobId, s));
         else if (q.provider === "serper") list = await serperLadder(industry, location, perQuery, (s) => push(jobId, s));
+        else if (q.provider === "geoapify") list = await geoapifyLadder(industry, location, perQuery, (s) => push(jobId, s));
         else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: perQuery });
         else if (q.provider === "exa") { list = await searchExa(q.query, EXA_PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
         // Web results are only as good as the query, so each one is double-checked against the profession before it is saved.
         if ((q.provider === "exa" || q.provider === "overture" || q.provider === "serper") && industry) {
-          const { kept, dropped } = await keepRelevant(industry, list, [brief?.leadRequirements, brief?.companySize ? `typical size ${brief.companySize}` : ""].filter(Boolean).join("; "));
+          const { kept, dropped } = await keepRelevant(industry, list, [brief?.leadRequirements, brief?.companySize ? `typical size ${brief.companySize}` : "", lessons.hint].filter(Boolean).join("; "));
           if (dropped.length) await push(jobId, `Removed ${dropped.length} result(s) that are not a ${industry}: ${dropped.slice(0, 3).map((d) => d.name).join(", ")}${dropped.length > 3 ? "..." : ""}`);
           list = kept;
         }
+        // What this workspace taught the search: rejected companies are skipped; its good and bad examples guide the relevance check.
+        if (lessons.badDomains.size) list = list.filter((c) => { const d = domainOf(c.website); return !d || !lessons.badDomains.has(d); });
         found += list.length;
         let newForQuery = 0;
         for (const c of list) {

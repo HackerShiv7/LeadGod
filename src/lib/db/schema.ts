@@ -628,6 +628,19 @@ export const autopilotSettings = sqliteTable("autopilot_settings", {
   updatedAt: updatedAt(),
 });
 
+/** A user rating a lead good or bad. Used to skip rejected companies and to guide the relevance check. */
+export const leadFeedback = sqliteTable("lead_feedback", {
+  id: id(),
+  workspaceId: ws(),
+  companyId: text("company_id").notNull(),
+  discoveredCompanyId: text("discovered_company_id").notNull(),
+  name: text("name").notNull(),
+  domain: text("domain"),
+  verdict: text("verdict").notNull(), // good | bad
+  reason: text("reason"),
+  createdAt: createdAt(),
+});
+
 /** Map search answers kept for a week, so the same search (same place, same business type) is instant the next time. */
 export const overpassCache = sqliteTable("overpass_cache", {
   key: text("key").primaryKey(),

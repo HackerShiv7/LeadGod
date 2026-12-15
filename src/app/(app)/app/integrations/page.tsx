@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { DomainAuth } from "@/components/app/domain-auth";
 import { Mail, Plug } from "lucide-react";
 import { db, schema } from "@/lib/db";
 import { appContext } from "@/lib/app/context";
@@ -40,6 +41,7 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
         {accts.map((a) => (
           <Card key={a.id} className="p-5">
             <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{a.email}</span><Badge tone="accent">{a.provider === "dryrun" ? "dry run" : a.provider}</Badge><Badge tone={a.status === "active" ? "ok" : "bad"}>{a.status}</Badge>{a.provider !== "dryrun" && <span className="text-xs text-muted">Last reply sync: {timeAgo(a.lastSyncAt)}</span>}</div>
+            {a.provider !== "dryrun" && <DomainAuth email={a.email} />}
             {a.lastError && <div className="mt-2"><Notice tone="bad">{a.lastError}</Notice></div>}
             <form action={updateMailbox} className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
               <input type="hidden" name="id" value={a.id} />

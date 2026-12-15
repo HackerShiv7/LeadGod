@@ -44,12 +44,16 @@ export async function geocode(place: string): Promise<{ bbox: [number, number, n
 }
 
 /** `area` searches a whole state or country by its OpenStreetMap boundary; otherwise a box around the place. */
-export async function searchOsm(opts: { industry: string; location: string; limit: number; area?: { type: string; id: number }; tile?: [number, number, number, number]; limitMs?: number }): Promise<Candidate[]> {
+export async function searchOsm(opts: { industry: string; location: string; limit: number; area?: { type: string; id: number }; tile?: [number, number, number, number]; limitMs?: number; around?: { lat: number; lon: number; radiusM: number } }): Promise<Candidate[]> {
   const tags = tagsForIndustry(opts.industry);
   if (!tags.length) throw new Error(`No OpenStreetMap category known for "${opts.industry}". Try Exa, or a more common business type.`);
   let body: string;
   const areaId = opts.area ? (opts.area.type === "relation" ? 3600000000 : opts.area.type === "way" ? 2400000000 : 0) + opts.area.id : 0;
-  if (opts.area && areaId > 2400000000) {
+  if (opts.around) {
+    const a = `around:${opts.around.radiusM},${opts.around.lat},${opts.around.lon}`;
+    const where = tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](${a});nwr["${t.key}"="${t.value}"]["contact:website"](${a});nwr["${t.key}"="${t.value}"]["phone"](${a});`).join("");
+    body = `[out:json][timeout:25];(${where});out tags center ${opts.limit * 2};`;
+  } else if (opts.area && areaId > 2400000000) {
     const tl = opts.tile ? `(${opts.tile.join(",")})` : ""; // a tile keeps one big area from timing out and lets tiles run side by side
     const where = tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](area.a)${tl};nwr["${t.key}"="${t.value}"]["contact:website"](area.a)${tl};nwr["${t.key}"="${t.value}"]["phone"](area.a)${tl};`).join("");
     body = `[out:json][timeout:40];area(${areaId})->.a;(${where});out tags center ${opts.limit * 2};`;
