@@ -1,0 +1,1 @@
+ALTER TABLE `discovered_companies` ADD `distance_km` real;

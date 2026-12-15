@@ -278,7 +278,7 @@ export async function saveAutopilot(fd: FormData) {
     if (str(fd, "enabled") === "on") requireAccount(session);
     await db.update(schema.autopilotSettings).set({
       enabled: str(fd, "enabled") === "on", runHour: Math.max(0, Math.min(23, num(fd, "runHour", 10))), timezone: str(fd, "timezone") || "America/New_York",
-      dailyLeadLimit: Math.max(1, Math.min(200, num(fd, "dailyLeadLimit", 5))), minFitScore: Math.max(1, Math.min(10, num(fd, "minFitScore", 7))),
+      dailyLeadLimit: Math.max(1, Math.min(1000, num(fd, "dailyLeadLimit", 100))), minFitScore: Math.max(1, Math.min(10, num(fd, "minFitScore", 7))),
       targetCampaignIds: fd.getAll("targetCampaignIds").map(String), freshCopy: str(fd, "freshCopy") === "on", digestEmail: str(fd, "digestEmail"),
       manualApproval: str(fd, "manualApproval") === "on", discoveryEnabled: str(fd, "discoveryEnabled") === "on",
     }).where(and(eq(schema.autopilotSettings.companyId, company.id), eq(schema.autopilotSettings.workspaceId, ws)));

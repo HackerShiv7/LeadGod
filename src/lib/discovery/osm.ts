@@ -41,13 +41,14 @@ export async function geocode(place: string): Promise<{ bbox: [number, number, n
 }
 
 /** `area` searches a whole state or country by its OpenStreetMap boundary; otherwise a box around the place. */
-export async function searchOsm(opts: { industry: string; location: string; limit: number; area?: { type: string; id: number } }): Promise<Candidate[]> {
+export async function searchOsm(opts: { industry: string; location: string; limit: number; area?: { type: string; id: number }; tile?: [number, number, number, number] }): Promise<Candidate[]> {
   const tags = tagsForIndustry(opts.industry);
   if (!tags.length) throw new Error(`No OpenStreetMap category known for "${opts.industry}". Try Exa, or a more common business type.`);
   let body: string;
   const areaId = opts.area ? (opts.area.type === "relation" ? 3600000000 : opts.area.type === "way" ? 2400000000 : 0) + opts.area.id : 0;
   if (opts.area && areaId > 2400000000) {
-    const where = tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](area.a);nwr["${t.key}"="${t.value}"]["contact:website"](area.a);nwr["${t.key}"="${t.value}"]["phone"](area.a);`).join("");
+    const tl = opts.tile ? `(${opts.tile.join(",")})` : ""; // a tile keeps one big area from timing out and lets tiles run side by side
+    const where = tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](area.a)${tl};nwr["${t.key}"="${t.value}"]["contact:website"](area.a)${tl};nwr["${t.key}"="${t.value}"]["phone"](area.a)${tl};`).join("");
     body = `[out:json][timeout:40];area(${areaId})->.a;(${where});out tags center ${opts.limit * 2};`;
   } else {
     const geo = await geocode(opts.location);
@@ -60,7 +61,7 @@ export async function searchOsm(opts: { industry: string; location: string; limi
     const box = `${s2},${w2},${n2},${e2}`;
     body = `[out:json][timeout:45];(${tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](${box});nwr["${t.key}"="${t.value}"]["contact:website"](${box});nwr["${t.key}"="${t.value}"]["phone"](${box});`).join("")});out tags center ${opts.limit * 2};`;
   }
-  const data = await overpassPost(body);
+  const data = await overpassGate(() => overpassPost(body));
   const out: Candidate[] = [];
   for (const el of data.elements) {
     const t = el.tags ?? {};
@@ -103,6 +104,15 @@ type OverpassData = { elements: { type: string; id: number; lat?: number; lon?: 
  * The public Overpass servers are often busy (429/502/504) or slow. Ask the first; if it errors, or has not answered after 9 s,
  * ask the next at the same time and use whichever replies first. The slower requests are cancelled.
  */
+/** At most four map queries at once, so many searches running together stay polite to the free public servers. */
+let active = 0;
+const waiting: (() => void)[] = [];
+async function overpassGate<T>(fn: () => Promise<T>): Promise<T> {
+  if (active >= 4) await new Promise<void>((r) => waiting.push(r));
+  active++;
+  try { return await fn(); } finally { active--; waiting.shift()?.(); }
+}
+
 function overpassPost(body: string): Promise<OverpassData> {
   const urls = mirrors();
   return new Promise<OverpassData>((resolve, reject) => {

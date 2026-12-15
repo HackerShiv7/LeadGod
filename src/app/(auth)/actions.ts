@@ -37,6 +37,7 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
   if (current?.user.isGuest) {
     await db.update(schema.users).set({ name, email, passwordHash: await hashPassword(password), isGuest: false }).where(eq(schema.users.id, current.user.id));
     await db.update(schema.workspaces).set({ name: `${name.split(" ")[0]}'s workspace` }).where(eq(schema.workspaces.id, current.workspace.id));
+    await db.update(schema.autopilotSettings).set({ enabled: true, dailyLeadLimit: 100 }).where(eq(schema.autopilotSettings.workspaceId, current.workspace.id)); // Autopilot is on for every signed-up user; they set the time
     await audit(current.workspace.id, { type: "user", id: current.user.id }, "account.claimed", { type: "workspace", id: current.workspace.id });
     redirect("/app/campaigns");
   }
@@ -53,7 +54,7 @@ export async function signUp(_: FormState, fd: FormData): Promise<FormState> {
     if (domain) {
       const [c] = await db.insert(schema.companies).values({ workspaceId: workspace.id, name: domain, website }).returning();
       await db.insert(schema.companyProfiles).values({ workspaceId: workspace.id, companyId: c.id });
-      await db.insert(schema.autopilotSettings).values({ workspaceId: workspace.id, companyId: c.id });
+      await db.insert(schema.autopilotSettings).values({ workspaceId: workspace.id, companyId: c.id, enabled: true, dailyLeadLimit: 100 });
       companyId = c.id;
     }
   }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Building2, CheckCircle2, Circle, Loader2, Mail, MapPin, MinusCircle, Users, XCircle } from "lucide-react";
 import { db, schema } from "@/lib/db";
 import type { AgentStep } from "@/lib/db/schema";
@@ -56,7 +56,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   }));
 
   const DC = schema.discoveredCompanies;
-  const found = briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(...(guest ? [asc(DC.firstDiscoveredAt)] : [desc(DC.lastSeenAt)])).limit(guest ? PREVIEW.total : 40) : [];
+  const found = briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(sql`${DC.distanceKm} is null`, asc(DC.distanceKm), ...(guest ? [asc(DC.firstDiscoveredAt)] : [desc(DC.lastSeenAt)])).limit(guest ? PREVIEW.total : 40) : [];
   const people = briefIds.length ? await db.select({ c: schema.contacts, l: DC }).from(schema.contacts).innerJoin(DC, eq(DC.id, schema.contacts.discoveredCompanyId)).where(inArray(DC.briefId, briefIds)).limit(40) : [];
   const CL = schema.campaignLeads;
   const drafts = campaignIds.length ? await db.select({ cl: CL, c: schema.contacts, l: DC }).from(CL)

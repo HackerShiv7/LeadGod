@@ -42,7 +42,7 @@ export default async function Autopilot({ searchParams }: { searchParams: Promis
             <div className="grid grid-cols-2 gap-3 pt-3">
               <Field label="Run at (hour)"><Input name="runHour" type="number" min={0} max={23} defaultValue={s.runHour} /></Field>
               <Field label="Time zone"><Input name="timezone" defaultValue={s.timezone} /></Field>
-              <Field label="Daily lead limit"><Input name="dailyLeadLimit" type="number" min={1} defaultValue={s.dailyLeadLimit} /></Field>
+              <Field label="Companies per day (100 included; more needs prepaid balance)"><Input name="dailyLeadLimit" type="number" min={1} defaultValue={s.dailyLeadLimit} /></Field>
               <Field label="Minimum fit score"><Input name="minFitScore" type="number" min={1} max={10} defaultValue={s.minFitScore} /></Field>
             </div>
             <Field label="Target campaigns" hint="Hold Ctrl/Cmd to pick several. Empty = a draft “Autopilot drafts” campaign."><Select name="targetCampaignIds" multiple defaultValue={s.targetCampaignIds} className="h-24">{camps.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.status})</option>)}</Select></Field>

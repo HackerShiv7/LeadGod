@@ -233,6 +233,8 @@ export const discoveredCompanies = sqliteTable(
     region: text("region"),
     country: text("country"),
     lat: real("lat"),
+    /** Straight-line distance in km from the place the search was started at, so the nearest results can be shown first. */
+    distanceKm: real("distance_km"),
     lon: real("lon"),
     industry: text("industry"),
     description: text("description"),

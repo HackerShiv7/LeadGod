@@ -6,6 +6,12 @@ import { createDiscoveryJob, executeJob } from "@/lib/discovery/run";
 import { processLead } from "@/lib/pipeline/process";
 import { saveAndSendDigest } from "./digest";
 import { mapPool } from "@/lib/utils";
+import { tierOf } from "@/lib/billing/access";
+import { features } from "@/lib/core/env";
+import { wikidataSupports } from "@/lib/discovery/wikidata";
+
+/** Companies a signed-up user gets each day without paying. */
+export const INCLUDED_DAILY = 100;
 
 const actor = { type: "autopilot" as const };
 
@@ -26,15 +32,26 @@ export async function runAutopilot(companyId: string, opts: { force?: boolean } 
   const summary = { discovered: 0, analyzed: 0, added: 0, regenerated: 0, blocked: 0 };
   await audit(ws, actor, "autopilot.started", { type: "company", id: companyId }, { limit: settings.dailyLeadLimit, minFit: settings.minFitScore, manual: settings.manualApproval });
 
-  // 1) Discovery (free provider only; paid searches always need a human approval).
+  // Signed-up users get ${INCLUDED_DAILY} companies a day included; going past that needs prepaid balance.
+  const tier = await tierOf(ws);
+  const limit = Math.max(1, Math.min(settings.dailyLeadLimit, tier === "paid" ? 1000 : INCLUDED_DAILY));
+
+  // 1) Discovery: every active audience is searched (nearest first), split over the free public sources, plus Google results for paid users.
   if (settings.discoveryEnabled) {
     try {
-      const [brief] = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.archived, false), eq(schema.leadBriefs.executionMode, "QUEUE"), inArray(schema.leadBriefs.status, ["queued", "idle", "completed"]))).orderBy(asc(sql`coalesce(${schema.leadBriefs.lastRunAt}, 0)`)).limit(1);
-      const kind = brief ? "brief" : "exploration";
-      const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: brief?.id, kind, provider: "osm", actor });
-      const r = await executeJob(job.id);
-      summary.discovered = r?.added ?? 0;
-      await audit(ws, actor, "autopilot.discovery", { type: "discovery_job", id: job.id }, { kind, added: summary.discovered });
+      const briefs = await db.select().from(schema.leadBriefs).where(and(eq(schema.leadBriefs.companyId, companyId), eq(schema.leadBriefs.archived, false), eq(schema.leadBriefs.executionMode, "QUEUE"), inArray(schema.leadBriefs.status, ["ready", "completed", "running", "draft", "failed"] as never[]))).limit(5);
+      const targets = briefs.length ? briefs : [undefined];
+      for (const brief of targets) {
+        if (brief) await db.update(schema.leadBriefs).set({ dailyLeadTarget: Math.max(7, Math.ceil(limit / targets.length)) }).where(eq(schema.leadBriefs.id, brief.id));
+        const providers = ["osm", ...(brief && wikidataSupports(brief.targetIndustry) ? ["wikidata"] : []), ...(tier === "paid" && features.webSearch() ? ["serper"] : [])] as ("osm" | "wikidata" | "serper")[];
+        for (const provider of providers) {
+          const kind = brief ? "brief" : "exploration";
+          const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: brief?.id, kind, provider: provider as never, actor });
+          const r = await executeJob(job.id);
+          summary.discovered += r?.added ?? 0;
+          await audit(ws, actor, "autopilot.discovery", { type: "discovery_job", id: job.id }, { kind, provider, added: r?.added ?? 0 });
+        }
+      }
     } catch (e) {
       await audit(ws, actor, "autopilot.discovery_failed", { type: "company", id: companyId }, { error: (e as Error).message });
       await activity(ws, "autopilot.error", `Autopilot discovery failed: ${(e as Error).message}`, { companyId });
@@ -42,7 +59,7 @@ export async function runAutopilot(companyId: string, opts: { force?: boolean } 
   }
 
   // 2) Analyse any leads still waiting.
-  const waiting = await db.select({ id: schema.discoveredCompanies.id }).from(schema.discoveredCompanies).where(and(eq(schema.discoveredCompanies.companyId, companyId), eq(schema.discoveredCompanies.status, "new"))).limit(25);
+  const waiting = await db.select({ id: schema.discoveredCompanies.id }).from(schema.discoveredCompanies).where(and(eq(schema.discoveredCompanies.companyId, companyId), eq(schema.discoveredCompanies.status, "new"))).limit(limit);
   await mapPool(waiting, 4, async (w) => { await processLead(w.id); summary.analyzed++; }); // failures are recorded on the lead
 
   // 3) Pick qualified leads → target campaigns.
@@ -51,7 +68,7 @@ export async function runAutopilot(companyId: string, opts: { force?: boolean } 
     : [await ensureDraftCampaign(ws, companyId, { name: "Autopilot drafts" })];
   const candidates = await db.select({ c: schema.contacts, l: schema.discoveredCompanies }).from(schema.contacts).innerJoin(schema.discoveredCompanies, eq(schema.discoveredCompanies.id, schema.contacts.discoveredCompanyId))
     .where(and(eq(schema.discoveredCompanies.companyId, companyId), eq(schema.discoveredCompanies.status, "qualified"), eq(schema.contacts.emailStatus, "VERIFIED"), gte(schema.contacts.fitScore, settings.minFitScore), sql`not exists (select 1 from campaign_leads cl where cl.contact_id = ${schema.contacts.id})`))
-    .orderBy(desc(schema.contacts.fitScore)).limit(settings.dailyLeadLimit);
+    .orderBy(desc(schema.contacts.fitScore)).limit(limit);
 
   for (const { c } of candidates) {
     const camp = targets[summary.added % Math.max(1, targets.length)];

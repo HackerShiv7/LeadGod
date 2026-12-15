@@ -10,7 +10,7 @@ import { searchOsm } from "./osm";
 import { searchWikidata } from "./wikidata";
 import { exaCostCents, searchExa } from "./exa";
 import { demoCandidates } from "./demo";
-import { placeLadder, type Rung } from "./geo";
+import { placeLadder, originOf, distanceKm, type Rung } from "./geo";
 import type { Candidate } from "./types";
 import { features } from "@/lib/core/env";
 import { processLead } from "@/lib/pipeline/process";
@@ -70,14 +70,39 @@ async function osmLadder(industry: string, location: string, limit: number, note
   const out: Candidate[] = [];
   const seen = new Set<string>();
   let lastErr: Error | null = null, ok = 0;
+  const take = (list: Candidate[]) => { let n = 0; for (const c of list) if (!seen.has(c.sourceRef) && out.length < limit) { seen.add(c.sourceRef); out.push(c); n++; } return n; };
+
+  if (limit > 6) {
+    // Full search: the city, the whole state and the whole country are searched at the same time, and the state and country are cut into
+    // tiles that run side by side. Results are merged nearest first (city, then state, then country), so nearby businesses always come first.
+    const grid = (b: [number, number, number, number], k: number) => {
+      const [s, w, n, e] = b, out: [number, number, number, number][] = [];
+      for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) out.push([s + ((n - s) * i) / k, w + ((e - w) * j) / k, s + ((n - s) * (i + 1)) / k, w + ((e - w) * (j + 1)) / k]);
+      return out;
+    };
+    const jobs: { r: Rung; tile?: [number, number, number, number]; label: string }[] = [];
+    for (const r of rungs) {
+      const k = r.scope === "state" ? 2 : r.scope === "country" ? 3 : 1;
+      if (k > 1 && r.bbox && r.osm) grid(r.bbox, k).forEach((tile, i) => jobs.push({ r, tile, label: `${r.scope} "${r.label}" part ${i + 1}/${k * k}` }));
+      else jobs.push({ r, label: `${r.scope} "${r.label}"` });
+    }
+    const perShard = Math.max(6, Math.ceil(limit / 2));
+    const results = await Promise.allSettled(jobs.map((j) => searchOsm({ industry, location: j.r.scope === "city" ? location : j.r.label, limit: perShard, area: j.r.osm, tile: j.tile })));
+    for (let i = 0; i < jobs.length; i++) {
+      const res = results[i];
+      if (res.status === "fulfilled") { ok++; await note(`Searched ${jobs[i].label}: ${take(res.value)} business(es)`); }
+      else { lastErr = res.reason as Error; await note(`Searched ${jobs[i].label}: ${(res.reason as Error).message.slice(0, 120)}`); }
+    }
+    if (!ok && lastErr) throw lastErr;
+    return out;
+  }
+
   for (const r of rungs) {
     if (out.length >= limit) break;
     try {
       const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: limit - out.length + 5, area: r.osm });
       ok++;
-      let n = 0;
-      for (const c of list) if (!seen.has(c.sourceRef) && out.length < limit) { seen.add(c.sourceRef); out.push(c); n++; }
-      await note(`Searched ${r.scope} "${r.label}": ${n} business(es)`);
+      await note(`Searched ${r.scope} "${r.label}": ${take(list)} business(es)`);
     } catch (e) { lastErr = e as Error; await note(`Searched ${r.scope} "${r.label}": ${(e as Error).message.slice(0, 120)}`); }
   }
   if (!ok && lastErr) throw lastErr;
@@ -110,6 +135,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         const industry = String(q.params.industry ?? q.query);
         const location = String(q.params.location ?? "");
         let isDemo = false;
+        const origin = location ? await originOf(location).catch(() => null) : null;
         let list;
         if (q.provider === "osm") list = await osmLadder(industry, location, perQuery, (s) => push(jobId, s));
         else if (q.provider === "overture") list = await overtureLadder(industry, location, perQuery, (s) => push(jobId, s));
@@ -139,7 +165,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
           }
           const [row] = await db.insert(schema.discoveredCompanies).values({
             workspaceId: ws, companyId: job.companyId, briefId: job.briefId, name: c.name, domain, website: c.website ? normalizeUrl(c.website) : null,
-            phone: c.phone, address: c.address, city: c.city, region: c.region, country: c.country, lat: c.lat, lon: c.lon, industry: c.industry, description: c.description,
+            distanceKm: origin && c.lat != null && c.lon != null ? distanceKm(origin, c.lat, c.lon) : null, phone: c.phone, address: c.address, city: c.city, region: c.region, country: c.country, lat: c.lat, lon: c.lon, industry: c.industry, description: c.description,
             source: q.provider, sourceRef: c.sourceRef, sourceUrl: c.sourceUrl, isDemo, jobId, queryId: q.id, lastSeenAt: new Date(),
           }).onConflictDoNothing().returning({ id: schema.discoveredCompanies.id });
           if (row) {

@@ -43,6 +43,13 @@
       "when": 1797297966510,
       "tag": "0005_wallet_whatsapp_demo",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797302399376,
+      "tag": "0006_distance",
+      "breakpoints": true
     }
   ]
 }
