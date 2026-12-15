@@ -32,7 +32,7 @@ const schema = z.object({
   MISTRAL_API_KEY: z.string().optional(),
   MISTRAL_MODEL: z.string().default("mistral-small-latest,open-mistral-nemo"),
   NVIDIA_API_KEY: z.string().optional(),
-  NVIDIA_MODEL: z.string().default("meta/llama-3.3-70b-instruct,meta/llama-3.1-8b-instruct"),
+  NVIDIA_MODEL: z.string().default("qwen/qwen4-35b-a3b,nvidia/nemotron-3.5-lightning-30b-a3b,mistralai/mistral-large-4-1t-a52b"),
   EXTRA_LLM_URL: z.string().optional(),
   EXTRA_LLM_KEY: z.string().optional(),
   EXTRA_LLM_MODEL: z.string().default(""),
