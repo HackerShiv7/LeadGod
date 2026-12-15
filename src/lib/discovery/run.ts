@@ -87,7 +87,7 @@ export async function osmLadder(industry: string, location: string, limit: numbe
       else jobs.push({ r, label: `${r.scope} "${r.label}"` });
     }
     const perShard = Math.max(6, Math.ceil(limit / 2));
-    const results = await Promise.allSettled(jobs.map((j) => searchOsm({ industry, location: j.r.scope === "city" ? location : j.r.label, limit: perShard, area: j.r.osm, tile: j.tile })));
+    const results = await Promise.allSettled(jobs.map((j) => searchOsm({ industry, location: j.r.scope === "city" ? location : j.r.label, limit: perShard, area: j.r.osm, tile: j.tile, limitMs: 20_000 })));
     for (let i = 0; i < jobs.length; i++) {
       const res = results[i];
       if (res.status === "fulfilled") { ok++; await note(`Searched ${jobs[i].label}: ${take(res.value)} business(es)`); }

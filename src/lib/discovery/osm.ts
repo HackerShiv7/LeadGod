@@ -44,7 +44,7 @@ export async function geocode(place: string): Promise<{ bbox: [number, number, n
 }
 
 /** `area` searches a whole state or country by its OpenStreetMap boundary; otherwise a box around the place. */
-export async function searchOsm(opts: { industry: string; location: string; limit: number; area?: { type: string; id: number }; tile?: [number, number, number, number] }): Promise<Candidate[]> {
+export async function searchOsm(opts: { industry: string; location: string; limit: number; area?: { type: string; id: number }; tile?: [number, number, number, number]; limitMs?: number }): Promise<Candidate[]> {
   const tags = tagsForIndustry(opts.industry);
   if (!tags.length) throw new Error(`No OpenStreetMap category known for "${opts.industry}". Try Exa, or a more common business type.`);
   let body: string;
@@ -64,7 +64,7 @@ export async function searchOsm(opts: { industry: string; location: string; limi
     const box = `${s2},${w2},${n2},${e2}`;
     body = `[out:json][timeout:45];(${tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](${box});nwr["${t.key}"="${t.value}"]["contact:website"](${box});nwr["${t.key}"="${t.value}"]["phone"](${box});`).join("")});out tags center ${opts.limit * 2};`;
   }
-  const data = await cachedOverpass(body);
+  const data = await cachedOverpass(body, opts.limitMs);
   const out: Candidate[] = [];
   for (const el of data.elements) {
     const t = el.tags ?? {};
@@ -109,17 +109,24 @@ type OverpassData = { elements: { type: string; id: number; lat?: number; lon?: 
  */
 const CACHE_MS = 7 * 24 * 3600_000;
 /** The same question to the map servers is answered from our own copy for a week. Empty answers are not kept. */
-async function cachedOverpass(body: string): Promise<OverpassData> {
+async function cachedOverpass(body: string, limitMs?: number): Promise<OverpassData> {
   const key = createHash("sha256").update(body).digest("hex");
   try {
     const [hit] = await db.select().from(schema.overpassCache).where(eq(schema.overpassCache.key, key));
     if (hit && Date.now() - hit.createdAt < CACHE_MS) return JSON.parse(hit.body) as OverpassData;
   } catch { /* a cache problem must never stop a search */ }
-  const data = await overpassGate(() => overpassPost(body));
-  if (data.elements.length) {
-    try { await db.insert(schema.overpassCache).values({ key, body: JSON.stringify(data), createdAt: Date.now() }).onConflictDoUpdate({ target: schema.overpassCache.key, set: { body: JSON.stringify(data), createdAt: Date.now() } }); } catch { /* ignore */ }
-  }
-  return data;
+  return overpassGate(async () => {
+    const run = overpassPost(body);
+    // Kept for next time even if this search gave up waiting: a slow tile is stored when it finally arrives.
+    void run.then(async (data) => {
+      if (!data.elements.length) return;
+      try { await db.insert(schema.overpassCache).values({ key, body: JSON.stringify(data), createdAt: Date.now() }).onConflictDoUpdate({ target: schema.overpassCache.key, set: { body: JSON.stringify(data), createdAt: Date.now() } }); } catch { /* ignore */ }
+    }).catch(() => {});
+    if (!limitMs) return run;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`took longer than ${Math.round(limitMs / 1000)} s, skipped (it keeps loading and is saved for next time)`)), limitMs); });
+    try { return await Promise.race([run, late]); } finally { clearTimeout(timer); }
+  });
 }
 
 /** At most four map queries at once, so many searches running together stay polite to the free public servers. */
