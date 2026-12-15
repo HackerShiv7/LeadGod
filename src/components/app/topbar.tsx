@@ -24,7 +24,7 @@ export function Shell({ name, companies, activeId, userName, isGuest, switchComp
   };
 
   const here = ALL_ITEMS.find((i) => (i.href === "/app" ? path === "/app" : path.startsWith(i.href)));
-  const crumbs = [{ label: "Home", href: "/app" }, ...(here && here.href !== "/app" ? [{ label: here.label, href: here.href }] : [])];
+  const crumbs = [{ label: "Home", href: "/" }, { label: "Dashboard", href: "/app" }, ...(here && here.href !== "/app" ? [{ label: here.label, href: here.href }] : [])];
   const rest = here ? path.slice(here.href.length).split("/").filter(Boolean) : [];
 
   return (
