@@ -63,7 +63,7 @@ export async function approveJob(ws: string, jobId: string, userId: string) {
  * Start at the place asked for and widen city → state → whole country until enough businesses are found.
  * A failure on one step (for example a busy server on a big area) never throws away what was already found.
  */
-async function osmLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>) {
+export async function osmLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>) {
   let rungs: Rung[] = [];
   try { rungs = await placeLadder(location); } catch { /* fall back to the plain search below */ }
   if (!rungs.length) return searchOsm({ industry, location, limit });

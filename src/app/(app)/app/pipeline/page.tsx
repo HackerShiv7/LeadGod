@@ -71,7 +71,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       <PageHeader title="Find leads" description="Everything runs on its own from your website or a short description. Drafts only: nothing is sent without your click." />
       <Flash {...q} />
       {running && <AutoRefresh ms={3000} />}
-      <LiveTotals ws={ws} briefIds={briefIds} guest={guest} />
+      <LiveTotals ws={ws} briefIds={briefIds} />
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
         {/* Left: the six steps */}

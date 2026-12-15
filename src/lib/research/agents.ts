@@ -231,18 +231,29 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       await setSearch({ detail: `${done} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
     }).catch((e) => console.error("[pipeline] search", (e as Error).message));
     if (isGuest) {
-      // Demo: once 30 companies are found AND analysed (people, emails, phones), move on at once. The rest of the search carries on in the background.
-      const analysedEnough = (async () => {
-        for (let t = 0; t < 150; t++) {
-          await new Promise((r) => setTimeout(r, 3000));
-          const ids = results.map((x) => x.briefId);
-          if (!ids.length) continue;
-          const [c] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveredCompanies).where(and(inArray(schema.discoveredCompanies.briefId, ids), sql`${schema.discoveredCompanies.analyzedAt} is not null`));
-          if (Number(c.n) >= PREVIEW.total) return;
-        }
-      })();
-      await Promise.race([searchAll, analysedEnough]);
+      // Demo: move on once 30 companies are analysed AND at least 10 emails and 10 phone numbers are found (the number of companies can be anything).
+      const enough = async () => {
+        const ids = results.map((x) => x.briefId);
+        if (!ids.length) return false;
+        const DC = schema.discoveredCompanies;
+        const [c] = await db.select({ n: sql<number>`count(*)`, ph: sql<number>`coalesce(sum(case when ${DC.phone} is not null and ${DC.phone} != '' then 1 else 0 end),0)` }).from(DC).where(and(inArray(DC.briefId, ids), sql`${DC.analyzedAt} is not null`));
+        const [e] = await db.select({ n: sql<number>`count(*)` }).from(schema.contacts).innerJoin(DC, sql`${DC.id} = ${schema.contacts.discoveredCompanyId}`).where(and(inArray(DC.briefId, ids), sql`${schema.contacts.email} is not null`));
+        return Number(c.n) >= PREVIEW.total && Number(e.n) >= 10 && Number(c.ph) >= 10;
+      };
+      const ready = (async () => { for (let t = 0; t < 150; t++) { await new Promise((r) => setTimeout(r, 3000)); if (await enough()) return; } })();
+      await Promise.race([searchAll, ready]);
       advanced = true;
+      // The first pass ended but there are still fewer than 10 emails or phones: widen the free map search a little, a few times at most.
+      for (let round = 0; round < 3 && !(await enough()); round++) {
+        await Promise.race([searchAll.catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+        for (const x of results) {
+          try {
+            await db.update(schema.leadBriefs).set({ dailyLeadTarget: 12 + round * 8 }).where(eq(schema.leadBriefs.id, x.briefId));
+            const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: x.briefId, kind: "brief", provider: "osm", actor });
+            if (job.status === "pending") await executeJob(job.id);
+          } catch { /* a busy map server must not stop the demo */ }
+        }
+      }
       for (const x of results) Object.assign(x, await countFor(x.briefId));
     } else await searchAll;
     results.sort((a, b) => searchable.findIndex((x) => x.industry === a.industry) - searchable.findIndex((x) => x.industry === b.industry));
