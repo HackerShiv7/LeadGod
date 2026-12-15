@@ -86,6 +86,8 @@ export async function createBrief(fd: FormData) {
     const description = str(fd, "description");
     const name = str(fd, "name") || description.slice(0, 50);
     if (description.length < 15) throw new Error("Describe who you want to find in a sentence or two.");
+    const [own] = await db.select({ id: schema.companies.id }).from(schema.companies).where(and(eq(schema.companies.id, companyId), eq(schema.companies.workspaceId, ws)));
+    if (!own) throw new Error("Company not found.");
     const mode = str(fd, "executionMode") === "RUN_NOW" ? "RUN_NOW" : "QUEUE";
     const [b] = await db.insert(schema.leadBriefs).values({
       workspaceId: ws, companyId, name, description, targetLocation: str(fd, "targetLocation"), targetIndustry: str(fd, "targetIndustry"), companySize: str(fd, "companySize"),
@@ -181,6 +183,8 @@ export async function setContactEmail(fd: FormData) {
     const email = str(fd, "email").toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
     const id = str(fd, "id");
+    const [mine] = await db.select({ id: schema.contacts.id }).from(schema.contacts).where(and(eq(schema.contacts.id, id), eq(schema.contacts.workspaceId, ws)));
+    if (!mine) throw new Error("Contact not found.");
     await db.update(schema.contacts).set({ email, emailStatus: "UNKNOWN", contactSource: "Entered manually" }).where(and(eq(schema.contacts.id, id), eq(schema.contacts.workspaceId, ws)));
     const r = await verifyContact(id);
     return { msg: `Saved. Verification: ${r?.status ?? "n/a"}. Manually entered addresses stay GUESS until a provider confirms them.` };

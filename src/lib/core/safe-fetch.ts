@@ -1,22 +1,36 @@
 import dns from "node:dns/promises";
+import dnsCb from "node:dns";
 import net from "node:net";
+import { Agent, fetch as guardedFetch } from "undici";
 import { env } from "./env";
 
-/** Block loopback, private, link-local and metadata addresses (SSRF guard). */
+/** The four bytes of an IPv4 address written inside an IPv6 one (::ffff:7f00:1 or ::ffff:127.0.0.1), or null. */
+function mappedV4(v: string): string | null {
+  const m = /^(?:0{0,4}:){0,5}:?ffff:(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(v);
+  if (!m) return null;
+  if (m[1]) return m[1];
+  const hi = parseInt(m[2], 16), lo = parseInt(m[3], 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
+/** Block loopback, private, link-local, reserved, multicast and metadata addresses (SSRF guard). */
 export function isPrivateIp(ip: string): boolean {
   if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+    const [a, b, c] = ip.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && c === 0) || (a === 198 && (b === 18 || b === 19));
   }
-  const v = ip.toLowerCase();
-  return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80") || v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168.");
+  const v = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  const v4 = mappedV4(v);
+  if (v4) return isPrivateIp(v4);
+  return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || /^fe[89ab]/.test(v) || v.startsWith("ff") || v.startsWith("2001:db8") || v.startsWith("64:ff9b");
 }
 
 export async function assertPublicUrl(raw: string): Promise<URL> {
   const u = new URL(raw);
   if (!/^https?:$/.test(u.protocol)) throw new Error("Only http(s) URLs are allowed");
   if (u.hostname === "localhost" || u.hostname.endsWith(".local") || u.hostname.endsWith(".internal")) throw new Error("Private host blocked");
-  if (net.isIP(u.hostname)) {
+  if (net.isIP(u.hostname) || /^\[.*\]$/.test(u.hostname)) {
     if (isPrivateIp(u.hostname)) throw new Error("Private address blocked");
     return u;
   }
@@ -25,13 +39,32 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   return u;
 }
 
+/**
+ * The address is checked again at the moment of connecting. Checking only before the request leaves a gap: a hostname can answer with a
+ * public address for the check and a private one for the connection (DNS rebinding). This agent refuses private addresses at connect time.
+ */
+const pinnedAgent = new Agent({
+  connect: {
+    lookup: (hostname, options, cb) => {
+      dnsCb.lookup(hostname, { ...options, all: true }, (err, addrs) => {
+        const list = (addrs ?? []) as { address: string; family: number }[];
+        if (err || !list.length) return (cb as (e: Error | null, a: unknown, f?: number) => void)(err ?? new Error("Host did not resolve"), "", 0);
+        if (list.some((x) => isPrivateIp(x.address))) return (cb as (e: Error | null, a: unknown, f?: number) => void)(new Error("Host resolves to a private address"), "", 0);
+        if (options.all) return (cb as (e: Error | null, a: unknown) => void)(null, list);
+        (cb as (e: Error | null, a: string, f: number) => void)(null, list[0].address, list[0].family);
+      });
+    },
+  },
+});
+
 export type Page = { url: string; finalUrl: string; status: number; html: string };
 
 async function directFetch(raw: string, maxBytes: number): Promise<Page> {
   let url = raw;
   for (let hop = 0; hop < 4; hop++) {
     await assertPublicUrl(url);
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
+      dispatcher: pinnedAgent,
       redirect: "manual",
       headers: { "user-agent": env.HTTP_USER_AGENT, accept: "text/html,application/xhtml+xml" },
       signal: AbortSignal.timeout(9_000),

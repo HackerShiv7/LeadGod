@@ -47,8 +47,11 @@ export async function saveCampaignSettings(fd: FormData) {
   const id = str(fd, "id");
   return run(`/app/campaigns/${id}`, async ({ ws }) => {
     const delays = [0, num(fd, "delay1", 3), num(fd, "delay2", 5)].map((n) => Math.max(0, Math.min(30, Math.round(n))));
+    // A campaign may only send through a mailbox of its own workspace.
+    const mailbox = str(fd, "emailAccountId") || null;
+    if (mailbox) { const [m] = await db.select({ id: schema.emailAccounts.id }).from(schema.emailAccounts).where(and(eq(schema.emailAccounts.id, mailbox), eq(schema.emailAccounts.workspaceId, ws))); if (!m) throw new Error("Mailbox not found."); }
     await db.update(schema.campaigns).set({
-      name: str(fd, "name") || "Campaign", emailAccountId: str(fd, "emailAccountId") || null, dailyLimit: Math.max(1, Math.min(500, num(fd, "dailyLimit", 20))),
+      name: str(fd, "name") || "Campaign", emailAccountId: mailbox, dailyLimit: Math.max(1, Math.min(500, num(fd, "dailyLimit", 20))),
       tone: str(fd, "tone") || "friendly, direct", cta: str(fd, "cta") || "Worth a 15-minute call next week?", followUpDelays: delays, allowRisky: str(fd, "allowRisky") === "on",
     }).where(and(eq(schema.campaigns.id, id), eq(schema.campaigns.workspaceId, ws)));
     return { msg: "Settings saved." };
@@ -225,8 +228,10 @@ export async function approveReplyDraft(fd: FormData) {
     if (r.sensitive) throw new Error("This reply was escalated as sensitive. Write your own response outside the AI flow.");
     const body = str(fd, "body");
     if (!body) throw new Error("Write a reply first.");
-    const [conv] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, convId));
-    const [acct] = conv?.emailAccountId ? await db.select().from(schema.emailAccounts).where(eq(schema.emailAccounts.id, conv.emailAccountId)) : [];
+    // The thread and the mailbox must belong to this workspace, and the reply must belong to the thread: ids from the form are never trusted on their own.
+    const [conv] = await db.select().from(schema.conversations).where(and(eq(schema.conversations.id, convId), eq(schema.conversations.workspaceId, ws)));
+    if (!conv || r.conversationId !== conv.id) throw new Error("Conversation not found.");
+    const [acct] = conv.emailAccountId ? await db.select().from(schema.emailAccounts).where(and(eq(schema.emailAccounts.id, conv.emailAccountId), eq(schema.emailAccounts.workspaceId, ws))) : [];
     if (!acct) throw new Error("The mailbox for this thread no longer exists.");
     const [last] = await db.select().from(schema.emailMessages).where(and(eq(schema.emailMessages.conversationId, convId), eq(schema.emailMessages.direction, "inbound"))).orderBy(sql`${schema.emailMessages.sentAt} desc`).limit(1);
     await db.insert(schema.emailMessages).values({ workspaceId: ws, conversationId: convId, emailAccountId: acct.id, contactId: conv.contactId, campaignLeadId: conv.campaignLeadId, kind: "reply", toEmail: conv.counterpartEmail, fromEmail: acct.email, subject: r.subject.startsWith("Re:") ? r.subject : `Re: ${r.subject}`, body, status: "queued", scheduledFor: new Date(), messageIdHeader: `<${randomUUID()}@${acct.email.split("@")[1]}>`, inReplyTo: last?.messageIdHeader ?? null, idempotencyKey: `reply:${r.id}` }).onConflictDoNothing();
