@@ -81,20 +81,25 @@ export async function osmLadder(industry: string, location: string, limit: numbe
       return out;
     };
     const jobs: { r: Rung; tile?: [number, number, number, number]; label: string }[] = [];
-    for (const r of rungs) {
+    // Not city by city: the state the place belongs to and the whole country are searched. The city is inside the state, so nearby results still come first (sorted by distance below).
+    const wide = rungs.filter((r) => r.scope === "state" || r.scope === "country");
+    for (const r of wide.length ? wide : rungs) {
       const k = r.scope === "state" ? 2 : r.scope === "country" ? 3 : 1;
       if (k > 1 && r.bbox && r.osm) grid(r.bbox, k).forEach((tile, i) => jobs.push({ r, tile, label: `${r.scope} "${r.label}" part ${i + 1}/${k * k}` }));
       else jobs.push({ r, label: `${r.scope} "${r.label}"` });
     }
     const perShard = Math.max(6, Math.ceil(limit / 2));
     const results = await Promise.allSettled(jobs.map((j) => searchOsm({ industry, location: j.r.scope === "city" ? location : j.r.label, limit: perShard, area: j.r.osm, tile: j.tile, limitMs: 20_000 })));
+    const all: Candidate[] = [];
     for (let i = 0; i < jobs.length; i++) {
       const res = results[i];
-      if (res.status === "fulfilled") { ok++; await note(`Searched ${jobs[i].label}: ${take(res.value)} business(es)`); }
+      if (res.status === "fulfilled") { ok++; let n = 0; for (const c of res.value) if (!seen.has(c.sourceRef)) { seen.add(c.sourceRef); all.push(c); n++; } await note(`Searched ${jobs[i].label}: ${n} business(es)`); }
       else { lastErr = res.reason as Error; await note(`Searched ${jobs[i].label}: ${(res.reason as Error).message.slice(0, 120)}`); }
     }
     if (!ok && lastErr) throw lastErr;
-    return out;
+    const origin = await originOf(location).catch(() => null);
+    const dist = (c: Candidate) => (origin && c.lat != null && c.lon != null ? distanceKm(origin, c.lat, c.lon) : Infinity);
+    return all.sort((a, b) => dist(a) - dist(b)).slice(0, limit);
   }
 
   for (const r of rungs) {
