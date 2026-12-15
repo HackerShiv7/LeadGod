@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { Building2, CheckCircle2, Circle, Loader2, Mail, MapPin, MinusCircle, Users, XCircle } from "lucide-react";
+import { Building2, CheckCircle2, Circle, Loader2, Mail, MapPin, MessageCircle, MinusCircle, Users, XCircle } from "lucide-react";
 import { db, schema } from "@/lib/db";
 import type { AgentStep } from "@/lib/db/schema";
 import { appContext } from "@/lib/app/context";
@@ -17,6 +17,7 @@ import { DemoLinkButton } from "@/components/app/demo-link-button";
 import { LiveTotals } from "@/components/app/live-totals";
 import { GuestFeed } from "@/components/app/guest-feed";
 import { maskEmail, maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
+import { canHaveWhatsApp, prettyPhone, toE164 } from "@/lib/whatsapp/phone";
 import { CampaignCards, type CampaignCard } from "@/components/app/campaign-cards";
 
 const BY: Record<string, string> = { ai: "AI", heuristic: "Template (AI unavailable)", "public-web": "Public web", demo: "Demo" };
@@ -34,7 +35,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const guest = session.user.isGuest;
   const q = await searchParams;
   if (!company) return <NoCompany />;
-  const tab = q.tab === "people" || q.tab === "emails" ? q.tab : "companies";
+  const tab = q.tab === "people" || q.tab === "emails" || q.tab === "phones" ? q.tab : "companies";
   const [last] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.companyId, company.id)).orderBy(desc(schema.agentRuns.createdAt)).limit(1);
   const [profile] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, company.id));
   const running = last?.status === "running" && Date.now() - last.createdAt.getTime() < 15 * 60_000;
@@ -150,10 +151,10 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           ))}
 
           {/* Results: Companies, People, Emails */}
-          {(found.length > 0 || people.length > 0 || drafts.length > 0) && (
+          {(found.length > 0 || people.length > 0 || drafts.length > 0) && ((): React.ReactNode => { const phones = found.filter((l) => l.phone).map((l) => ({ l, e: toE164(l.phone!) })).filter((x): x is { l: typeof found[number]; e: string } => Boolean(x.e)); return (
             <Card id="results" className="scroll-mt-4">
               <div className="flex gap-1 border-b border-line p-2">
-                {([["companies", "Companies", Building2, found.length], ["people", "People", Users, people.length], ["emails", "Emails", Mail, drafts.length]] as const).map(([k, label, I, n]) => (
+                {([["companies", "Companies", Building2, found.length], ["people", "People", Users, people.length], ["emails", "Emails", Mail, drafts.length], ["phones", "Phones (WhatsApp)", MessageCircle, phones.length]] as const).map(([k, label, I, n]) => (
                   <a key={k} href={tabHref(k)} className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm", tab === k ? "bg-raised font-medium" : "text-muted hover:bg-raised/60")}><I className="h-4 w-4" />{label}<span className="text-xs text-muted">{n}</span></a>
                 ))}
               </div>
@@ -161,6 +162,9 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
               {tab === "companies" && !guest && <ul className="divide-y divide-line">{found.map((l) => (
                 <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="truncate font-medium">{l.name}</div><div className="truncate text-xs text-muted">{[l.website?.replace(/^https?:\/\//, ""), l.city].filter(Boolean).join(" · ")}</div></div><span className="ml-auto"><Badge>{l.status}</Badge></span></li>
               ))}</ul>}
+              {tab === "phones" && <ul className="divide-y divide-line">{phones.length === 0 && <li className="p-4 text-sm text-muted">No phone numbers found yet.</li>}{phones.map(({ l, e }, pi) => { const hidden = guest && tierOf(pi) !== "open"; const wa = canHaveWhatsApp(e); return (
+                <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className={cn("truncate font-medium", hidden && "blur-[3px] select-none")}>{hidden ? maskText(l.name) : l.name}</div><div className="truncate text-xs text-muted">{l.city}</div></div><span className={cn("ml-auto tabular-nums", hidden && "blur-[3px] select-none")}>{hidden ? "+91 ••••• •••••" : prettyPhone(e)}</span><span className={cn("rounded-full px-2 py-0.5 text-xs", wa ? "bg-ok/15 text-ok" : "bg-raised text-muted")}>{wa ? "WhatsApp" : "Landline"}</span></li>
+              ); })}</ul>}
               {tab === "people" && <ul className="divide-y divide-line">{people.map(({ c, l }, pi) => guest && tierOf(pi) !== "open" ? (
                 <li key={c.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="font-medium">{tierOf(pi) === "locked" ? "••••••••" : maskText(c.fullName)}</div><div className="truncate text-xs text-muted">{tierOf(pi) === "locked" ? "••••••••" : maskText(l.name)}</div></div></li>
               ) : (
@@ -177,7 +181,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                 );
               })}</div>}
             </Card>
-          )}
+          ); })()}
 
           {segs.length > 0 && (
             <Card>

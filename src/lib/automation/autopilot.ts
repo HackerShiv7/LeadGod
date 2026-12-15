@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql, gte } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, gte } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { activity, audit } from "@/lib/core/log";
 import { addContactToCampaign, gateForLead, generateCopyFor, ensureDraftCampaign } from "@/lib/campaigns/service";
