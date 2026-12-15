@@ -70,3 +70,19 @@ describe("more contact sources", () => {
     expect(p[0]).toMatch(/^91[6-9]/);
   });
 });
+
+describe("Razorpay signatures", () => {
+  it("accepts a correctly signed checkout and rejects a changed one", async () => {
+    const { createHmac } = await import("node:crypto");
+    const { verifyCheckout, verifyWebhook } = await import("@/lib/billing/razorpay");
+    const sig = createHmac("sha256", "rzp-test-secret").update("order_ABC|pay_XYZ").digest("hex");
+    expect(verifyCheckout("order_ABC", "pay_XYZ", sig)).toBe(true);
+    expect(verifyCheckout("order_ABC", "pay_OTHER", sig)).toBe(false);
+    expect(verifyCheckout("order_ABC", "pay_XYZ", "")).toBe(false);
+    const body = '{"event":"order.paid"}';
+    const hook = createHmac("sha256", "rzp-hook-secret").update(body).digest("hex");
+    expect(verifyWebhook(body, hook)).toBe(true);
+    expect(verifyWebhook(body + " ", hook)).toBe(false);
+    expect(verifyWebhook(body, null)).toBe(false);
+  });
+});

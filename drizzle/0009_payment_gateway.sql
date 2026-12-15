@@ -1,0 +1,1 @@
+ALTER TABLE `payment_orders` ADD `gateway` text DEFAULT 'cashfree' NOT NULL;

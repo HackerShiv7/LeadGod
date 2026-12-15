@@ -6,12 +6,13 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/form";
 import { Submit } from "@/components/app/submit";
 import { Flash, type Flashable } from "@/components/app/flash";
+import { RazorpayCheckout } from "@/components/app/razorpay-checkout";
 import { CashfreeCheckout } from "@/components/app/cashfree-checkout";
 import { Lock } from "lucide-react";
 import Link from "next/link";
 import { balance, billingOn, priceOf, rupees, recentTransactions } from "@/lib/billing/wallet";
 import { settleOrder } from "@/lib/billing/settle";
-import { env } from "@/lib/core/env";
+import { env, features } from "@/lib/core/env";
 import { startTopup } from "./actions";
 
 export default async function Billing({ searchParams }: { searchParams: Promise<Flashable & { pay?: string; order_id?: string }> }) {
@@ -24,9 +25,11 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
     note = r === "paid" ? { ok: "Payment received. Your balance is updated." } : r === "failed" ? { err: "That payment did not go through. You were not charged." } : r === "pending" ? { ok: "Payment is still being confirmed. Refresh in a minute." } : {};
   }
   let checkout: string | null = null;
+  let rzp: { orderId: string; amountPaise: number } | null = null;
   if (on && q.pay && /^[A-Za-z0-9_-]{6,60}$/.test(q.pay)) {
     const [o] = await db.select().from(schema.paymentOrders).where(and(eq(schema.paymentOrders.id, q.pay), eq(schema.paymentOrders.workspaceId, ws), eq(schema.paymentOrders.status, "created")));
-    checkout = o?.paymentSessionId ?? null;
+    if (o?.gateway === "razorpay") rzp = { orderId: o.paymentSessionId as string, amountPaise: o.amountPaise };
+    else checkout = o?.paymentSessionId ?? null;
   }
   const [bal, txs] = await Promise.all([balance(ws), recentTransactions(ws)]);
   const guest = session.user.isGuest;
@@ -44,14 +47,14 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           </div>
         </Card>
         <Card className="lg:col-span-2">
-          <CardHeader title="Add money" description="Pay by UPI, card or net banking on Cashfree's secure page." />
+          <CardHeader title="Add money" description={`Pay by UPI, card or net banking on ${features.razorpay() ? "Razorpay" : "Cashfree"}'s secure page.`} />
           <div className="p-5">
-            {checkout ? <CashfreeCheckout sessionId={checkout} mode={env.CASHFREE_ENV} /> : guest ? (
+            {rzp && env.RAZORPAY_KEY_ID ? <RazorpayCheckout keyId={env.RAZORPAY_KEY_ID} orderId={rzp.orderId} amountPaise={rzp.amountPaise} email={session.user.email} phone="" callbackUrl={`${env.APP_URL}/api/razorpay/return`} back="/app/billing" /> : checkout ? <CashfreeCheckout sessionId={checkout} mode={env.CASHFREE_ENV} /> : guest ? (
               <div className="flex items-center gap-3 text-sm text-muted"><Lock className="h-4 w-4" /> Sign up to add money. <Link className="text-accent underline" href="/sign-up?claim=1">Create your account</Link></div>
             ) : (
               <form action={startTopup} className="grid gap-4 md:grid-cols-3">
                 <Field label="Amount (₹)" hint="₹100 to ₹50,000"><Input name="amount" type="number" min={100} max={50000} step={1} defaultValue={500} required /></Field>
-                <Field label="Your mobile number" hint="Required by the payment gateway"><Input name="phone" inputMode="numeric" placeholder="98765 43210" required /></Field>
+                <Field label="Your mobile number" hint={features.razorpay() ? "Optional" : "Required by the payment gateway"}><Input name="phone" inputMode="numeric" placeholder="98765 43210" required={!features.razorpay()} /></Field>
                 <div className="flex items-end"><Submit disabled={!on}>Add money</Submit></div>
               </form>
             )}

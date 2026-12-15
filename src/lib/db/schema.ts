@@ -857,6 +857,8 @@ export const paymentOrders = sqliteTable(
     userId: text("user_id").notNull(),
     amountPaise: integer("amount_paise").notNull(),
     status: text("status", { enum: ["created", "paid", "failed"] }).notNull().default("created"),
+    /** razorpay | cashfree. For Razorpay, paymentSessionId holds the Razorpay order id. */
+    gateway: text("gateway").notNull().default("cashfree"),
     paymentSessionId: text("payment_session_id"),
     createdAt: createdAt(),
     paidAt: ts("paid_at"),

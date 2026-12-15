@@ -61,6 +61,9 @@ const schema = z.object({
   FIRECRAWL_API_KEY: z.string().optional(),
 
   /** Cashfree Payments (prepaid wallet top-ups). Both must be set to turn billing on. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   CASHFREE_APP_ID: z.string().optional(),
   CASHFREE_SECRET_KEY: z.string().optional(),
   CASHFREE_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
@@ -105,7 +108,10 @@ export const features = {
   ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.OPENROUTER_API_KEY || env.NVIDIA_API_KEY || (env.EXTRA_LLM_URL && env.EXTRA_LLM_KEY) || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
   geoapify: () => Boolean(env.GEOAPIFY_API_KEY),
-  billing: () => Boolean(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY),
+  razorpay: () => Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
+  cashfree: () => Boolean(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY),
+  /** Razorpay is the first gateway; Cashfree is used only when Razorpay is not set up. */
+  billing: () => Boolean((env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET) || (env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY)),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),
   firecrawl: () => Boolean(env.FIRECRAWL_API_KEY),

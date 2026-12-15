@@ -6,7 +6,7 @@ const isProd = process.env.NODE_ENV === "production";
 const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", "upgrade-insecure-requests"].join("; ");
 
 /** The payment page also needs Cashfree's checkout script and API. Only /app/billing gets this wider policy. */
-const CF = "https://*.cashfree.com";
+const CF = "https://*.cashfree.com https://*.razorpay.com";
 const CSP_BILLING = CSP.replace("script-src 'self' 'unsafe-inline'", `script-src 'self' 'unsafe-inline' ${CF}`).replace("connect-src 'self'", `connect-src 'self' ${CF}`).replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${CF}`) + `; frame-src ${CF}`;
 
 const nextConfig: NextConfig = {
