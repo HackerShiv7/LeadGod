@@ -53,7 +53,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
               <div className="flex items-center gap-3 text-sm text-muted"><Lock className="h-4 w-4" /> Sign up to add money. <Link className="text-accent underline" href="/sign-up?claim=1">Create your account</Link></div>
             ) : (
               <form action={startTopup} className="grid gap-4 md:grid-cols-3">
-                <Field label="Amount (₹)" hint="₹100 to ₹50,000"><Input name="amount" type="number" min={100} max={50000} step={1} defaultValue={500} required /></Field>
+                <Field label="Amount (₹)" hint="Minimum ₹2,000, maximum ₹50,000"><Input name="amount" type="number" min={2000} max={50000} step={1} defaultValue={2000} required /></Field>
                 <Field label="Your mobile number" hint={features.razorpay() ? "Optional" : "Required by the payment gateway"}><Input name="phone" inputMode="numeric" placeholder="98765 43210" required={!features.razorpay()} /></Field>
                 <div className="flex items-end"><Submit disabled={!on}>Add money</Submit></div>
               </form>

@@ -8,14 +8,15 @@ import { createOrder as createRzp } from "@/lib/billing/razorpay";
 import { features } from "@/lib/core/env";
 import { rateLimit } from "@/lib/auth/rate-limit";
 
-const MIN = 100, MAX = 50_000; // rupees
+const MIN = 2000, MAX = 50_000; // rupees
 
 export async function startTopup(fd: FormData) {
   return run("/app/billing", async ({ ws, session }) => {
     requireAccount(session);
     if (!features.billing()) throw new Error("Online payments are not switched on for this server yet.");
     const rupees = Math.floor(num(fd, "amount", 0));
-    if (rupees < MIN || rupees > MAX) throw new Error(`Enter an amount between ₹${MIN} and ₹${MAX.toLocaleString("en-IN")}.`);
+    if (rupees < MIN) throw new Error(`The minimum payment is ₹${MIN.toLocaleString("en-IN")}. Please enter ₹${MIN.toLocaleString("en-IN")} or more.`);
+    if (rupees > MAX) throw new Error(`You can add up to ₹${MAX.toLocaleString("en-IN")} at a time.`);
     const phone = String(fd.get("phone") ?? "").replace(/\D/g, "").slice(-10);
     const razor = features.razorpay(); // Razorpay first; Cashfree only when Razorpay is not set up
     if (!razor && !/^[6-9]\d{9}$/.test(phone)) throw new Error("Enter your 10-digit mobile number. The payment gateway requires it.");
