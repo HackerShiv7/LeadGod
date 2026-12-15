@@ -10,7 +10,8 @@ export type JobType =
   | "digest.company"
   | "digest.global"
   | "briefs.queue_sweep"
-  | "exploration.run";
+  | "exploration.run"
+  | "guest.deepen";
 
 /**
  * Enqueue a job. With an idempotency key, a second enqueue of the same key is a no-op,

@@ -2,11 +2,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { activity } from "@/lib/core/log";
 import { snapshotSite, detectSignals } from "@/lib/signals/engine";
-import { enrichContacts, companyFit, splitName } from "@/lib/enrichment/engine";
+import { enrichContacts, companyFit, splitName, seniorityOf } from "@/lib/enrichment/engine";
 import { applyPattern, inferPattern, verifyEmail, PATTERNS, type Pattern } from "@/lib/verification/engine";
 import { findEmail, findLinkedIn, emailsInText, rankOrgEmails, type FoundEmail } from "@/lib/enrichment/email-finders";
 import { recordUsage } from "@/lib/core/log";
-import { clamp } from "@/lib/utils";
+import { clamp, domainOf } from "@/lib/utils";
+import { findWebsite, linkedinPeople, phonesInHtml, socialContacts, wikidataContact } from "@/lib/enrichment/more-contacts";
+import { env } from "@/lib/core/env";
 import * as cheerio from "cheerio";
 
 const BOOKING_WORDS = /book|appointment|schedul|reserv/i;
@@ -42,7 +44,7 @@ export async function verifyContact(contactId: string) {
  * Honest by construction: every stored value carries its source.
  */
 export async function processLead(leadId: string) {
-  const [lead] = await db.select().from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.id, leadId));
+  let [lead] = await db.select().from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.id, leadId));
   if (!lead) throw new Error("Lead not found");
   const ws = lead.workspaceId;
   const [seller] = await db.select().from(schema.companies).where(eq(schema.companies.id, lead.companyId));
@@ -51,12 +53,27 @@ export async function processLead(leadId: string) {
   const minFit = brief?.minFitScore ?? 6;
 
   if (lead.isDemo) return processDemoLead(lead, minFit);
+  // A listing without a website: look for the company's own site first, then fall back to public databases, LinkedIn results and social posts.
   if (!lead.website) {
-    await db.update(schema.discoveredCompanies).set({ status: "disqualified", fitReasoning: "No website to analyse.", fitScore: 1, analyzedAt: new Date() }).where(eq(schema.discoveredCompanies.id, leadId));
+    const site = await findWebsite(lead.name, lead.city ?? lead.region);
+    if (site) {
+      const dom = domainOf(site);
+      await db.update(schema.discoveredCompanies).set({ website: site, domain: dom }).where(eq(schema.discoveredCompanies.id, leadId));
+      lead = { ...lead, website: site, domain: dom };
+    }
+  }
+  if (!lead.website) {
+    await extraStages({ lead, ws, leadId, sourceUrl: lead.sourceUrl ?? "", domain: "", pattern: null });
+    const cs = await db.select().from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, leadId));
+    const any = cs.some((c) => c.email);
+    await db.update(schema.discoveredCompanies).set({
+      status: any ? "qualified" : "disqualified", fitScore: any ? 6 : 1, analyzedAt: new Date(),
+      fitReasoning: any ? "No website was found, but contact details were found in public databases, Google results or social posts." : "No website was found and no public contact details turned up.",
+    }).where(eq(schema.discoveredCompanies.id, leadId));
     return;
   }
 
-  const snap = await snapshotSite(lead.website);
+  const snap = await snapshotSite(lead.website!);
   if (!snap.home) {
     await db.update(schema.discoveredCompanies).set({ status: "error", lastError: snap.errors[0] ?? "Website unreachable", analyzedAt: new Date() }).where(eq(schema.discoveredCompanies.id, leadId));
     return;
@@ -64,6 +81,12 @@ export async function processLead(leadId: string) {
   const wantsBooking = BOOKING_WORDS.test(`${brief?.description ?? ""} ${brief?.leadRequirements ?? ""} ${profile?.productsServices ?? ""} ${profile?.painPoints ?? ""}`);
   const signals = detectSignals(snap, { wantsBooking });
   for (const s of signals) await db.insert(schema.buyingSignals).values({ workspaceId: ws, discoveredCompanyId: leadId, ...s }).onConflictDoNothing();
+
+  // Phone numbers the company publishes on its own pages (mobiles first, so they can be used for WhatsApp).
+  if (!lead.phone) {
+    const nums = [...new Set([snap.home, ...snap.pages].flatMap((p) => phonesInHtml(p.html)))];
+    if (nums[0]) { await db.update(schema.discoveredCompanies).set({ phone: `+${nums[0]}` }).where(eq(schema.discoveredCompanies.id, leadId)); lead = { ...lead, phone: `+${nums[0]}` }; }
+  }
 
   const found = await enrichContacts({
     snap, companyName: lead.name, signals: signals.map((s) => s.name),
@@ -141,6 +164,8 @@ export async function processLead(leadId: string) {
     }
   }
 
+  await extraStages({ lead, ws, leadId, sourceUrl: snap.home.finalUrl, domain: emailDomain, pattern });
+
   const contacts = await db.select().from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, leadId));
   const best = Math.max(0, ...contacts.map((c) => c.fitScore ?? 0));
   const maxConf = Math.max(0, ...signals.map((s) => s.confidence));
@@ -175,4 +200,49 @@ async function processDemoLead(lead: typeof schema.discoveredCompanies.$inferSel
   const fit = 6 + (h % 4);
   await db.update(schema.discoveredCompanies).set({ status: fit >= minFit ? "qualified" : "disqualified", fitScore: fit, analyzedAt: new Date(), fitReasoning: "Demo lead: scores are simulated." }).where(eq(schema.discoveredCompanies.id, lead.id));
   void splitName; void PATTERNS;
+}
+
+type Lead = typeof schema.discoveredCompanies.$inferSelect;
+
+/**
+ * Used when the company's own website did not give an email. Tried in this order, stopping as soon as every gap is filled:
+ * public databases (Wikidata) → LinkedIn results from Google (titles only) → social posts and ads from Google (snippets only).
+ * Nothing found this way is marked VERIFIED: only an address published on the company's own site can be.
+ */
+async function extraStages(o: { lead: Lead; ws: string; leadId: string; sourceUrl: string; domain: string; pattern: Pattern | null }) {
+  if (o.lead.isDemo || env.DEMO_MODE === "on") return;
+  const { lead, ws, leadId } = o;
+  const haveEmail = async () => (await db.select({ e: schema.contacts.email }).from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, leadId))).some((r) => r.e);
+  const setPhone = async (p: string | null | undefined) => { if (p && !lead.phone) { lead.phone = p; await db.update(schema.discoveredCompanies).set({ phone: p }).where(eq(schema.discoveredCompanies.id, leadId)); } };
+  const addInbox = async (email: string, via: string, url: string, title: string, conf: number) => {
+    const [row] = await db.insert(schema.contacts).values({ workspaceId: ws, discoveredCompanyId: leadId, fullName: `${lead.name} (${email.split("@")[0]})`, title, seniority: "other", contactSource: via, sourceUrl: url, email, confidence: conf, fitScore: 5, fitReasoning: `Found through ${via}. Not published on the company's own website, so it stays unconfirmed (RISKY).` }).onConflictDoNothing().returning();
+    if (row) { await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: via.split(" ")[0].toLowerCase(), field: "email_found_risky", value: email, sourceUrl: url, confidence: conf }); await verifyContact(row.id); }
+  };
+
+  // 2 · public databases
+  const wd = await wikidataContact(lead.name);
+  if (wd) {
+    await setPhone(wd.phone);
+    if (wd.email && !(await haveEmail())) await addInbox(wd.email, "Wikidata (public database)", wd.url, "Public database contact", 0.6);
+  }
+  // 3 · LinkedIn results
+  if (!(await haveEmail())) {
+    const people = await linkedinPeople(lead.name, lead.city ?? lead.region);
+    for (const p of people) {
+      const { first, last } = splitName(p.fullName);
+      const email = o.domain ? applyPattern(o.pattern ?? "first", first, last, o.domain) : null;
+      const [row] = await db.insert(schema.contacts).values({
+        workspaceId: ws, discoveredCompanyId: leadId, fullName: p.fullName, firstName: first, lastName: last, title: p.title, seniority: seniorityOf(p.title),
+        links: [p.url], contactSource: `Google result of a LinkedIn profile (LinkedIn itself was not opened)${email ? "; email: pattern guess" : ""}`, sourceUrl: p.url, confidence: 0.5, fitScore: 6,
+        fitReasoning: "Named in a public LinkedIn result as working at this organisation. The email, if any, is a pattern guess.", email,
+      }).onConflictDoNothing().returning();
+      if (row) { await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: "google", field: "linkedin", value: p.url, sourceUrl: p.url, confidence: 0.5 }); if (email) await verifyContact(row.id); }
+    }
+  }
+  // 4 · social posts and ads
+  if (!(await haveEmail()) || !lead.phone) {
+    const soc = await socialContacts(lead.name, lead.city ?? lead.region);
+    await setPhone(soc.phones[0] ? `+${soc.phones[0].phone}` : null);
+    if (!(await haveEmail())) for (const e of soc.emails.slice(0, 2)) await addInbox(e.email, "Google result of a social post", e.url, "Published in a social post", 0.5);
+  }
 }

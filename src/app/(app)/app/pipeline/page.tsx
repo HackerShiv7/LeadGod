@@ -14,6 +14,7 @@ import { removeKeyword, runPipeline } from "../actions/pipeline";
 import { STEP_DEFS, type SegmentResult } from "@/lib/research/agents";
 import { cn } from "@/lib/utils";
 import { DemoLinkButton } from "@/components/app/demo-link-button";
+import { LiveTotals } from "@/components/app/live-totals";
 import { GuestFeed } from "@/components/app/guest-feed";
 import { maskEmail, maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
 import { CampaignCards, type CampaignCard } from "@/components/app/campaign-cards";
@@ -29,7 +30,7 @@ const Icon = ({ s, className = "h-5 w-5" }: { s: AgentStep["status"]; className?
 const Chips = ({ list }: { list: string[] }) => <div className="mt-2 flex flex-wrap gap-2">{list.map((c) => <span key={c} className="rounded-full bg-accent/15 px-2.5 py-1 text-xs text-accent">{c}</span>)}</div>;
 
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<Flashable & { tab?: string }> }) {
-  const { company, session } = await appContext();
+  const { company, session, ws } = await appContext();
   const guest = session.user.isGuest;
   const q = await searchParams;
   if (!company) return <NoCompany />;
@@ -70,6 +71,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       <PageHeader title="Find leads" description="Everything runs on its own from your website or a short description. Drafts only: nothing is sent without your click." />
       <Flash {...q} />
       {running && <AutoRefresh ms={3000} />}
+      <LiveTotals ws={ws} briefIds={briefIds} guest={guest} />
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
         {/* Left: the six steps */}

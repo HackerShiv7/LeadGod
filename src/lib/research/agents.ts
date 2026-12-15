@@ -7,6 +7,8 @@ import { audit } from "@/lib/core/log";
 import { createDiscoveryJob, executeJob } from "@/lib/discovery/run";
 import { addContactToCampaign, ensureDraftCampaign } from "@/lib/campaigns/service";
 import { mapPool } from "@/lib/utils";
+import { enqueue } from "@/lib/jobs/queue";
+import { PREVIEW } from "@/lib/app/preview-gate";
 import { wikidataSupports } from "@/lib/discovery/wikidata";
 import { overtureSupports } from "@/lib/discovery/overture";
 import { osmSupports } from "@/lib/discovery/queries";
@@ -198,10 +200,12 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     };
     let done = 0;
     const upsert = (r: SegmentResult) => { const x = results.find((y) => y.briefId === r.briefId); if (x) Object.assign(x, r); else results.push(r); };
-    await mapPool(searchable, 6, async (seg) => {
+    let advanced = false;
+    const setSearch = (p: Parameters<typeof set>[1]) => (advanced ? Promise.resolve() : set(3, p));
+    const searchAll = mapPool(searchable, 6, async (seg) => {
       const brief = await ensureBrief(seg);
       upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
-      await set(3, { data: { segments: results, provider } });
+      await setSearch({ data: { segments: results, provider } });
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
       const sources: ("overture" | "osm" | "wikidata" | "serper")[] = [...(features.webSearch() ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
@@ -216,14 +220,29 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       if (!okSources) {
         await db.update(schema.leadBriefs).set({ status: "failed" }).where(eq(schema.leadBriefs.id, brief.id));
         upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
-        await set(3, { detail: `${seg.name}: ${errs.join("; ")}` });
+        await setSearch({ detail: `${seg.name}: ${errs.join("; ")}` });
         return;
       }
       const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id));
       upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: Number(c.total), qualified: Number(c.q) });
       done++;
-      await set(3, { detail: `${done} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
-    });
+      await setSearch({ detail: `${done} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
+    }).catch((e) => console.error("[pipeline] search", (e as Error).message));
+    if (isGuest) {
+      // Demo: once 30 companies are found AND analysed (people, emails, phones), move on at once. The rest of the search carries on in the background.
+      const analysedEnough = (async () => {
+        for (let t = 0; t < 150; t++) {
+          await new Promise((r) => setTimeout(r, 3000));
+          const ids = results.map((x) => x.briefId);
+          if (!ids.length) continue;
+          const [c] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveredCompanies).where(and(inArray(schema.discoveredCompanies.briefId, ids), sql`${schema.discoveredCompanies.analyzedAt} is not null`));
+          if (Number(c.n) >= PREVIEW.total) return;
+        }
+      })();
+      await Promise.race([searchAll, analysedEnough]);
+      advanced = true;
+      for (const x of results) Object.assign(x, await countFor(x.briefId));
+    } else await searchAll;
     results.sort((a, b) => searchable.findIndex((x) => x.industry === a.industry) - searchable.findIndex((x) => x.industry === b.industry));
     // Too few for the area? Widen with web search (Exa) across the country, the continent and then the world, within a daily spending cap.
     const WANT = 100;
@@ -290,6 +309,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       items: drafted && !aiEnabled() ? ["No AI key set: these are plain templates built only from facts on file. Add OPENAI_API_KEY for fully personalised copy."] : [],
     });
 
+    if (isGuest) await enqueue("guest.deepen", { companyId }, { workspaceId: ws, key: `deepen:${companyId}`, maxAttempts: 1 }).catch(() => {});
     await audit(ws, actor, "pipeline.completed", { type: "agent_run", id: runId }, { segments: results.length });
     await save("done");
   } catch (e) {

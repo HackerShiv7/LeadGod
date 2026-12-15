@@ -47,7 +47,7 @@ export async function searchOsm(opts: { industry: string; location: string; limi
   let body: string;
   const areaId = opts.area ? (opts.area.type === "relation" ? 3600000000 : opts.area.type === "way" ? 2400000000 : 0) + opts.area.id : 0;
   if (opts.area && areaId > 2400000000) {
-    const where = tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](area.a);nwr["${t.key}"="${t.value}"]["contact:website"](area.a);`).join("");
+    const where = tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](area.a);nwr["${t.key}"="${t.value}"]["contact:website"](area.a);nwr["${t.key}"="${t.value}"]["phone"](area.a);`).join("");
     body = `[out:json][timeout:40];area(${areaId})->.a;(${where});out tags center ${opts.limit * 2};`;
   } else {
     const geo = await geocode(opts.location);
@@ -58,7 +58,7 @@ export async function searchOsm(opts: { industry: string; location: string; limi
     const [s2, n2] = cap(s, n, 0.3);
     const [w2, e2] = cap(w, e, 0.4);
     const box = `${s2},${w2},${n2},${e2}`;
-    body = `[out:json][timeout:45];(${tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](${box});nwr["${t.key}"="${t.value}"]["contact:website"](${box});`).join("")});out tags center ${opts.limit * 2};`;
+    body = `[out:json][timeout:45];(${tags.map((t) => `nwr["${t.key}"="${t.value}"]["website"](${box});nwr["${t.key}"="${t.value}"]["contact:website"](${box});nwr["${t.key}"="${t.value}"]["phone"](${box});`).join("")});out tags center ${opts.limit * 2};`;
   }
   const data = await overpassPost(body);
   const out: Candidate[] = [];
@@ -66,11 +66,13 @@ export async function searchOsm(opts: { industry: string; location: string; limi
     const t = el.tags ?? {};
     const name = t.name;
     const website = t.website ?? t["contact:website"];
-    if (!name || !website) continue;
+    // A listing with only a phone number is kept too: the website is searched for later, and the number alone is useful for WhatsApp.
+    if (!name || (!website && !(t.phone ?? t["contact:phone"]))) continue;
     const street = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
     out.push({
       name,
-      website,
+      website: website ?? null,
+      emails: (t.email ?? t["contact:email"]) ? [String(t.email ?? t["contact:email"]).toLowerCase().split(";")[0].trim()] : undefined,
       phone: t.phone ?? t["contact:phone"] ?? null,
       address: street || null,
       city: t["addr:city"] ?? null,

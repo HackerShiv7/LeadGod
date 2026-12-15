@@ -59,3 +59,14 @@ describe("organisation emails", () => {
     expect(r[0].seniority).toBe("director");
   });
 });
+
+describe("more contact sources", () => {
+  it("reads phones from tel links, WhatsApp links and labelled text, mobiles first", async () => {
+    const { phonesInHtml } = await import("@/lib/enrichment/more-contacts");
+    const html = '<body><a href="tel:+91 98765 43210">call</a><p>Phone: 0422 2345678</p><a href="https://wa.me/919812345678">chat</a></body>';
+    const p = phonesInHtml(html);
+    expect(p).toContain("919876543210");
+    expect(p).toContain("919812345678");
+    expect(p[0]).toMatch(/^91[6-9]/);
+  });
+});
