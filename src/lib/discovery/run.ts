@@ -84,7 +84,7 @@ export async function osmLadder(industry: string, location: string, limit: numbe
     // Not city by city: the state the place belongs to and the whole country are searched. The city is inside the state, so nearby results still come first (sorted by distance below).
     const wide = rungs.filter((r) => r.scope === "state" || r.scope === "country");
     for (const r of wide.length ? wide : rungs) {
-      const k = r.scope === "state" ? 2 : r.scope === "country" ? 3 : 1;
+      const k = r.scope === "state" ? Number(process.env.OSM_STATE_TILES) || 2 : r.scope === "country" ? Number(process.env.OSM_COUNTRY_TILES) || 3 : 1;
       if (k > 1 && r.bbox && r.osm) grid(r.bbox, k).forEach((tile, i) => jobs.push({ r, tile, label: `${r.scope} "${r.label}" part ${i + 1}/${k * k}` }));
       else jobs.push({ r, label: `${r.scope} "${r.label}"` });
     }
