@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { createHmac } from "node:crypto";
+import { toE164, canHaveWhatsApp } from "@/lib/whatsapp/phone";
+import { slugify, validSlug, contentFromProfile } from "@/lib/demo/page";
+
+describe("phone numbers", () => {
+  it("normalizes Indian numbers", () => {
+    expect(toE164("098765 43210")).toBe("919876543210");
+    expect(toE164("+91 98765-43210")).toBe("919876543210");
+    expect(toE164("9876543210")).toBe("919876543210");
+    expect(toE164("abc")).toBeNull();
+    expect(toE164("12")).toBeNull();
+  });
+  it("skips landlines", () => {
+    expect(canHaveWhatsApp("919876543210")).toBe(true);
+    expect(canHaveWhatsApp("914222345678")).toBe(false);
+  });
+});
+
+describe("demo slugs and copy", () => {
+  it("slugifies and rejects reserved names", () => {
+    expect(slugify("Acme Dental & Co.")).toBe("acme-dental-co");
+    expect(validSlug("www")).toBe(false);
+    expect(validSlug("acme-dental")).toBe(true);
+    expect(validSlug("-bad")).toBe(false);
+  });
+  it("builds copy only from the profile and flags an empty one", () => {
+    const empty = contentFromProfile({ name: "Acme" }, { description: "", productsServices: "", uniqueSellingPropositions: "", painPoints: "" });
+    expect(empty.hasContent).toBe(false);
+    const c = contentFromProfile({ name: "Acme" }, { description: "We make booking software.", productsServices: "Online booking software for dental clinics.", uniqueSellingPropositions: "Set up in ten minutes\nNo credit card needed", painPoints: "Missed appointments" });
+    expect(c.headline).toBe("Acme: Online booking software for dental clinics");
+    expect(c.bullets).toContain("Set up in ten minutes");
+    expect(c.hasContent).toBe(true);
+  });
+});
+
+describe("cashfree webhook signature", () => {
+  it("accepts a correct signature and rejects a wrong one", async () => {
+    const { verifyWebhook } = await import("@/lib/billing/cashfree");
+    const ts = String(Date.now()), body = '{"data":{"order":{"order_id":"LG_x"}}}';
+    const good = createHmac("sha256", "test-secret").update(ts + body).digest("base64");
+    expect(verifyWebhook(body, ts, good)).toBe(true);
+    expect(verifyWebhook(body + " ", ts, good)).toBe(false);
+    expect(verifyWebhook(body, String(Date.now() - 3_600_000), good)).toBe(false);
+  });
+});
+
+describe("organisation emails", () => {
+  it("accepts any department that publishes an address and drops junk", async () => {
+    const { rankOrgEmails } = await import("@/lib/enrichment/email-finders");
+    const r = rankOrgEmails(["principal@kct.ac.in", "admissions@kct.ac.in", "info@kct.ac.in", "noreply@kct.ac.in", "x@sentry.io", "logo@2x.png", "tpo@kct.ac.in", "someone@gmail.com"], "kct.ac.in");
+    const mails = r.map((x) => x.email);
+    expect(mails).toContain("principal@kct.ac.in");
+    expect(mails).toContain("tpo@kct.ac.in");
+    expect(mails).toContain("info@kct.ac.in");
+    expect(mails).not.toContain("noreply@kct.ac.in");
+    expect(mails).not.toContain("x@sentry.io");
+    expect(r[0].email).toBe("principal@kct.ac.in");
+    expect(r[0].seniority).toBe("director");
+  });
+});

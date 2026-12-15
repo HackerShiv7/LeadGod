@@ -4,7 +4,7 @@ import { activity } from "@/lib/core/log";
 import { snapshotSite, detectSignals } from "@/lib/signals/engine";
 import { enrichContacts, companyFit, splitName } from "@/lib/enrichment/engine";
 import { applyPattern, inferPattern, verifyEmail, PATTERNS, type Pattern } from "@/lib/verification/engine";
-import { findEmail, findLinkedIn, emailsInText, type FoundEmail } from "@/lib/enrichment/email-finders";
+import { findEmail, findLinkedIn, emailsInText, rankOrgEmails, type FoundEmail } from "@/lib/enrichment/email-finders";
 import { recordUsage } from "@/lib/core/log";
 import { clamp } from "@/lib/utils";
 import * as cheerio from "cheerio";
@@ -113,13 +113,16 @@ export async function processLead(leadId: string) {
     if (email) await verifyContact(row.id);
   }
 
-  // A shared inbox published on the site is the fallback when no person was found.
-  if (!found.length) {
-    const generic = [...siteEmails].find((e) => e.endsWith(`@${emailDomain}`));
-    if (generic) {
-      const [row] = await db.insert(schema.contacts).values({ workspaceId: ws, discoveredCompanyId: leadId, fullName: `${lead.name} (team inbox)`, title: "Shared inbox", seniority: "other", contactSource: "Company website (published email)", sourceUrl: snap.home.finalUrl, email: generic, confidence: 0.5, fitScore: 4, fitReasoning: "No named decision-maker found; using the published shared inbox." }).onConflictDoNothing().returning();
+  // Addresses the organisation publishes itself (principal, admissions, placement, office, info...) are used whenever fewer than
+  // two named people have a published address. Any department can decide or pass the request to someone who can.
+  const peopleWithPublished = found.filter((c) => c.publishedEmail).length;
+  if (peopleWithPublished < 2) {
+    const taken = new Set((await db.select({ e: schema.contacts.email }).from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, leadId))).map((r) => (r.e ?? "").toLowerCase()));
+    const picks = rankOrgEmails([...siteEmails], domain).filter((o) => !taken.has(o.email)).slice(0, 2 - peopleWithPublished);
+    for (const o of picks) {
+      const [row] = await db.insert(schema.contacts).values({ workspaceId: ws, discoveredCompanyId: leadId, fullName: `${lead.name} (${o.email.split("@")[0]})`, title: o.title, seniority: o.seniority, contactSource: "Company website (published email)", sourceUrl: snap.home.finalUrl, email: o.email, confidence: 0.6, fitScore: o.fitScore, fitReasoning: o.why }).onConflictDoNothing().returning();
       if (row) {
-        await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: "website", field: "email_published", value: generic, sourceUrl: snap.home.finalUrl, confidence: 0.9 });
+        await db.insert(schema.enrichmentRecords).values({ workspaceId: ws, discoveredCompanyId: leadId, contactId: row.id, provider: "website", field: "email_published", value: o.email, sourceUrl: snap.home.finalUrl, confidence: 0.9 });
         await verifyContact(row.id);
       }
     }

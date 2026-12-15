@@ -43,3 +43,32 @@ export function emailsInText(text: string, domain: string): string[] {
   const t = text.replace(/\s*[\[(]\s*at\s*[\])]\s*/gi, "@").replace(/\s*[\[(]\s*dot\s*[\])]\s*/gi, ".");
   return [...new Set((t.match(EMAIL) ?? []).map((e) => e.toLowerCase()).filter((e) => e.endsWith(`@${domain}`) && !/\.(png|jpe?g|gif|svg|webp)$/.test(e)))];
 }
+
+// ───────── Addresses the organisation itself publishes (any department) ─────────
+
+const NOT_A_CONTACT_LOCAL = /^(no-?reply|do-?not-?reply|donotreply|webmaster|postmaster|abuse|privacy|spam|unsubscribe|mailer-daemon|root|name|yourname|your-?email|user(name)?|email|example|test|sample|john\.?doe|abc|xyz)$/i;
+const NOT_A_CONTACT_HOST = /(^|\.)(sentry(-next)?\.(io|wixpress\.com)|wixpress\.com|wix\.com|example\.(com|org)|domain\.com|yourdomain\.com|email\.com|godaddy\.com|wordpress\.(com|org)|squarespace\.com|shopify\.com|cloudflare\.com|google\.com|gstatic\.com|w3\.org|schema\.org|jquery\.com|gravatar\.com|facebook\.com|twitter\.com|instagram\.com)$/i;
+const AUTHORITY = /(principal|director|dean|registrar|chairman|chairperson|chancellor|vice.?chancellor|\bvc\b|ceo|\bmd\b|founder|president|head|hod|controller|secretary|correspondent|trustee|management|admin(istration)?)/i;
+const DEPARTMENT = /(admission|placement|\btpo\b|training|career|academic|exam|\bhr\b|purchase|procurement|accounts?|principal|enquir|inquir|outreach|relations|coordinator|cell)/i;
+const GENERIC = /^(info|contact|hello|hi|office|mail|enquiries|inquiries|reception|support|sales|team|help|service)$/i;
+
+export type OrgInbox = { email: string; title: string; seniority: "director" | "manager" | "other"; fitScore: number; why: string };
+
+/** Ranks addresses the company published on its own site. Any department counts, because the aim is a reachable person or office with the authority to decide, not only a named executive. */
+export function rankOrgEmails(emails: string[], domain: string): OrgInbox[] {
+  const out: OrgInbox[] = [];
+  for (const raw of new Set(emails.map((e) => e.toLowerCase().trim()))) {
+    const m = /^([a-z0-9._%+'-]+)@([a-z0-9.-]+\.[a-z]{2,})$/.exec(raw);
+    if (!m) continue;
+    const [, local, host] = m;
+    if (/\.(png|jpe?g|gif|svg|webp|css|js)$/.test(host) || NOT_A_CONTACT_LOCAL.test(local) || NOT_A_CONTACT_HOST.test(host)) continue;
+    const own = host === domain || host.endsWith(`.${domain}`) || domain.endsWith(`.${host}`);
+    const authority = AUTHORITY.test(local), dept = DEPARTMENT.test(local), generic = GENERIC.test(local);
+    const label = local.replace(/[._-]+/g, " ");
+    if (authority) out.push({ email: raw, title: `${label} (published inbox)`, seniority: "director", fitScore: own ? 8 : 6, why: `Published on the organisation's own website; "${local}" points to someone with authority to decide.` });
+    else if (dept) out.push({ email: raw, title: `${label} (published inbox)`, seniority: "manager", fitScore: own ? 7 : 6, why: `Published on the organisation's own website; "${local}" is a department that can act on or pass on a request.` });
+    else if (generic) out.push({ email: raw, title: "Main inbox (published)", seniority: "other", fitScore: own ? 6 : 5, why: "Main contact address published on the organisation's own website." });
+    else out.push({ email: raw, title: "Published contact", seniority: "other", fitScore: own ? 6 : 5, why: "Address published on the organisation's own website." });
+  }
+  return out.sort((a, b) => b.fitScore - a.fitScore || (a.email.split("@")[1] === b.email.split("@")[1] ? 0 : 0));
+}

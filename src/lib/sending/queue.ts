@@ -6,6 +6,7 @@ import { gateForLead, suppress } from "@/lib/campaigns/service";
 import { sendViaAccount, PermanentSendError } from "./providers";
 import { unsubUrl, withFooter } from "./gate";
 import { inSendWindow } from "./window";
+import { billingOn, credit, debit, priceOf } from "@/lib/billing/wallet";
 
 const startOfLocalDay = (tz: string, now = new Date()) => {
   const d = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -87,6 +88,14 @@ export async function sendTick(now = new Date()) {
     const [profile] = await db.select({ postal: schema.companyProfiles.postalAddress, name: schema.companies.name, sender: schema.companyProfiles.senderName })
       .from(schema.campaignLeads).innerJoin(schema.campaigns, eq(schema.campaigns.id, schema.campaignLeads.campaignId)).innerJoin(schema.companies, eq(schema.companies.id, schema.campaigns.companyId)).innerJoin(schema.companyProfiles, eq(schema.companyProfiles.companyId, schema.campaigns.companyId))
       .where(eq(schema.campaignLeads.id, m.campaignLeadId ?? ""));
+    // Prepaid billing: charge just before sending (rehearsal mailboxes are free). Too little balance holds the message instead of dropping it.
+    const fee = billingOn() && acct.provider !== "dryrun" ? priceOf("email") : 0;
+    const chargeRef = `email:${m.id}:${claimed[0].attempts}`;
+    if (fee && !(await debit(m.workspaceId, fee, chargeRef, "Email sent"))) {
+      await db.update(schema.emailMessages).set({ status: "queued", lastError: "Waiting for balance: add money to send.", scheduledFor: new Date(now.getTime() + 30 * 60_000) }).where(eq(schema.emailMessages.id, m.id));
+      result.deferred++;
+      continue;
+    }
     const url = unsubUrl(m.workspaceId, m.toEmail);
     const text = profile ? withFooter(m.body, { postalAddress: profile.postal, unsubscribeUrl: url, senderCompany: profile.name }) : m.body;
     try {
@@ -94,6 +103,7 @@ export async function sendTick(now = new Date()) {
       await finalizeSent(m, out.simulated, out.providerMessageId, now);
       if (out.simulated) result.simulated++; else result.sent++;
     } catch (e) {
+      if (fee) await credit(m.workspaceId, fee, "refund", `refund:${chargeRef}`, "Email failed, refunded");
       const perm = e instanceof PermanentSendError;
       const attempts = claimed[0].attempts;
       const retry = !perm && attempts < BACKOFF_MIN.length + 1;

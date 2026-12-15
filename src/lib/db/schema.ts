@@ -762,3 +762,115 @@ export const aiCache = sqliteTable("ai_cache", {
   expiresAt: integer("expires_at").notNull(),
   createdAt: createdAt(),
 });
+
+// ───────────────────────── Demo pages ─────────────────────────
+
+/** One public demo page per company, served at /d/<slug> or <slug>.<DEMO_BASE_DOMAIN>. Content comes from the company profile. */
+export const demoPages = sqliteTable(
+  "demo_pages",
+  {
+    id: id(),
+    workspaceId: ws(),
+    companyId: text("company_id").notNull().unique().references(() => companies.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull().unique(),
+    headline: text("headline").notNull(),
+    summary: text("summary").notNull().default(""),
+    bullets: json<string[]>("bullets").notNull().default([]),
+    contactName: text("contact_name").notNull().default(""),
+    contactEmail: text("contact_email").notNull().default(""),
+    contactPhone: text("contact_phone").notNull().default(""),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+);
+
+/** A visitor of a demo page asking for a demo. These are the page owner's inbound leads. */
+export const demoRequests = sqliteTable(
+  "demo_requests",
+  {
+    id: id(),
+    workspaceId: ws(),
+    demoPageId: text("demo_page_id").notNull().references(() => demoPages.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone").notNull().default(""),
+    message: text("message").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("demo_requests_page").on(t.demoPageId)],
+);
+
+// ───────────────────────── Prepaid wallet ─────────────────────────
+
+/** Prepaid balance in paise (1 INR = 100 paise). Integers only, so there is no rounding drift. */
+export const wallets = sqliteTable("wallets", {
+  workspaceId: text("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  balancePaise: integer("balance_paise").notNull().default(0),
+  updatedAt: updatedAt(),
+});
+
+/** Append-only ledger. `ref` is unique per workspace, which makes every credit and debit idempotent. */
+export const walletTransactions = sqliteTable(
+  "wallet_transactions",
+  {
+    id: id(),
+    workspaceId: ws(),
+    kind: text("kind", { enum: ["topup", "charge", "refund"] }).notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    balanceAfterPaise: integer("balance_after_paise").notNull(),
+    ref: text("ref").notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("wallet_tx_ref").on(t.workspaceId, t.ref), index("wallet_tx_ws").on(t.workspaceId, t.createdAt)],
+);
+
+export const paymentOrders = sqliteTable(
+  "payment_orders",
+  {
+    /** Our order id, also sent to Cashfree as order_id. */
+    id: text("id").primaryKey(),
+    workspaceId: ws(),
+    userId: text("user_id").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    status: text("status", { enum: ["created", "paid", "failed"] }).notNull().default("created"),
+    paymentSessionId: text("payment_session_id"),
+    createdAt: createdAt(),
+    paidAt: ts("paid_at"),
+  },
+  (t) => [index("payment_orders_ws").on(t.workspaceId, t.createdAt)],
+);
+
+// ───────────────────────── WhatsApp ─────────────────────────
+
+/** The user's own WhatsApp Business number (Meta Cloud API). The access token is stored encrypted and never reaches the browser. */
+export const whatsappAccounts = sqliteTable("whatsapp_accounts", {
+  workspaceId: text("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  phoneNumberId: text("phone_number_id").notNull(),
+  displayNumber: text("display_number").notNull().default(""),
+  tokenEnc: text("token_enc").notNull(),
+  templateName: text("template_name").notNull().default(""),
+  templateLang: text("template_lang").notNull().default("en"),
+  status: text("status", { enum: ["active", "error"] }).notNull().default("active"),
+  lastError: text("last_error"),
+  createdAt: createdAt(),
+});
+
+export const whatsappMessages = sqliteTable(
+  "whatsapp_messages",
+  {
+    id: id(),
+    workspaceId: ws(),
+    discoveredCompanyId: text("discovered_company_id").references(() => discoveredCompanies.id, { onDelete: "set null" }),
+    toPhone: text("to_phone").notNull(),
+    templateName: text("template_name").notNull(),
+    params: json<string[]>("params").notNull().default([]),
+    status: text("status", { enum: ["sent", "failed"] }).notNull(),
+    providerMessageId: text("provider_message_id"),
+    error: text("error"),
+    costPaise: integer("cost_paise").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("wa_msgs_ws").on(t.workspaceId, t.createdAt), index("wa_msgs_phone").on(t.workspaceId, t.toPhone)],
+);

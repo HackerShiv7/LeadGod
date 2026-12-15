@@ -8,9 +8,11 @@ import { Submit } from "@/components/app/submit";
 import { Flash, type Flashable } from "@/components/app/flash";
 import { NoCompany } from "@/components/app/misc";
 import { saveProfile } from "../actions/core";
+import { DemoLinkButton } from "@/components/app/demo-link-button";
+import { DemoPageCard } from "@/components/app/demo-page-card";
 
 export default async function Profile({ searchParams }: { searchParams: Promise<Flashable> }) {
-  const { company } = await appContext();
+  const { company, session } = await appContext();
   const q = await searchParams;
   if (!company) return <NoCompany />;
   const [p] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, company.id));
@@ -53,13 +55,14 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
           <CardHeader title="Sending identity" description="Required before any campaign can start." />
           <div className="grid gap-4 p-5 md:grid-cols-2">
             <Field label="Sender name"><Input name="senderName" defaultValue={p.senderName} placeholder="Jane Doe" /></Field>
-            <Field label="Demo booking link" hint="Optional. Calendly, Cal.com or any public URL."><Input name="bookingUrl" defaultValue={p.bookingUrl} placeholder="https://cal.com/you/demo" /></Field>
+            <div className="space-y-2"><Field label="Demo booking link" hint="Optional. Calendly, Cal.com, any public URL, or let us build a demo page for you."><Input name="bookingUrl" defaultValue={p.bookingUrl} placeholder="https://cal.com/you/demo" /></Field><DemoLinkButton back="/app/profile" guest={session.user.isGuest} existing={false} /></div>
             <Field label="Postal address" hint="Added to the footer of every email (CAN-SPAM)."><Input name="postalAddress" defaultValue={p.postalAddress} placeholder="123 Main St, Austin, TX 78701" /></Field>
             <div className="md:col-span-2 text-sm text-muted">Connected mailboxes: {accounts.length ? accounts.map((a) => a.email).join(", ") : "none. Add one in Integrations."}</div>
           </div>
         </Card>
         <div className="sticky bottom-4 flex justify-end"><Submit size="lg" className="shadow-lg">Save profile</Submit></div>
       </form>
+      <DemoPageCard companyId={company.id} />
     </>
   );
 }

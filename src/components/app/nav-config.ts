@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Bot, BarChart3, Building2, Compass, FileText, Fingerprint, Inbox, LayoutDashboard, ListChecks, Mail, MailCheck, Megaphone, Plug, Radar, Send, Settings, UserSearch, Users, Zap } from "lucide-react";
+import { Activity, Bot, BarChart3, Building2, Compass, FileText, Fingerprint, Inbox, LayoutDashboard, ListChecks, Mail, MailCheck, Megaphone, MessageCircle, Plug, Wallet, Radar, Send, Settings, UserSearch, Users, Zap } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean };
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -21,6 +21,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/app/campaigns", label: "Campaigns", icon: Megaphone },
     { href: "/app/outbox", label: "Email Outbox", icon: Send },
     { href: "/app/conversations", label: "Conversations", icon: Inbox },
+    { href: "/app/whatsapp", label: "WhatsApp", icon: MessageCircle },
   ]},
   { group: "Automation", items: [
     { href: "/app/autopilot", label: "Autopilot", icon: Zap },
@@ -28,6 +29,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/app/reports", label: "Daily Reports", icon: FileText },
   ]},
   { group: "System", items: [
+    { href: "/app/billing", label: "Balance", icon: Wallet },
     { href: "/app/integrations", label: "Integrations", icon: Plug },
     { href: "/app/settings", label: "Settings", icon: Settings },
   ]},

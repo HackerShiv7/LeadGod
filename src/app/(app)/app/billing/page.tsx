@@ -1,0 +1,82 @@
+import { and, eq } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { appContext } from "@/lib/app/context";
+import { PageHeader } from "@/components/app/page-header";
+import { Card, CardHeader } from "@/components/ui/card";
+import { Field, Input } from "@/components/ui/form";
+import { Submit } from "@/components/app/submit";
+import { Flash, type Flashable } from "@/components/app/flash";
+import { CashfreeCheckout } from "@/components/app/cashfree-checkout";
+import { Lock } from "lucide-react";
+import Link from "next/link";
+import { balance, billingOn, priceOf, rupees, recentTransactions } from "@/lib/billing/wallet";
+import { settleOrder } from "@/lib/billing/settle";
+import { env } from "@/lib/core/env";
+import { startTopup } from "./actions";
+
+export default async function Billing({ searchParams }: { searchParams: Promise<Flashable & { pay?: string; order_id?: string }> }) {
+  const { ws, session } = await appContext();
+  const q = await searchParams;
+  const on = billingOn();
+  let note: { ok?: string; err?: string } = {};
+  if (on && q.order_id && /^[A-Za-z0-9_-]{6,60}$/.test(q.order_id)) {
+    const r = await settleOrder(q.order_id, ws);
+    note = r === "paid" ? { ok: "Payment received. Your balance is updated." } : r === "failed" ? { err: "That payment did not go through. You were not charged." } : r === "pending" ? { ok: "Payment is still being confirmed. Refresh in a minute." } : {};
+  }
+  let checkout: string | null = null;
+  if (on && q.pay && /^[A-Za-z0-9_-]{6,60}$/.test(q.pay)) {
+    const [o] = await db.select().from(schema.paymentOrders).where(and(eq(schema.paymentOrders.id, q.pay), eq(schema.paymentOrders.workspaceId, ws), eq(schema.paymentOrders.status, "created")));
+    checkout = o?.paymentSessionId ?? null;
+  }
+  const [bal, txs] = await Promise.all([balance(ws), recentTransactions(ws)]);
+  const guest = session.user.isGuest;
+  return (
+    <>
+      <PageHeader title="Balance" description="Prepaid money for sending email and WhatsApp messages. You only pay for what you send." />
+      <Flash ok={note.ok ?? q.ok} err={note.err ?? q.err} />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-1">
+          <CardHeader title="Current balance" />
+          <div className="p-5">
+            <p className="text-4xl font-semibold tabular-nums">{rupees(bal)}</p>
+            <p className="mt-3 text-sm text-muted">Email: {rupees(priceOf("email"))} each · WhatsApp: {rupees(priceOf("whatsapp"))} each. Rehearsal (dry-run) sends are free.</p>
+            {!on && <p className="mt-3 text-xs text-muted">Payments are not connected on this server, so nothing is being charged.</p>}
+          </div>
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader title="Add money" description="Pay by UPI, card or net banking on Cashfree's secure page." />
+          <div className="p-5">
+            {checkout ? <CashfreeCheckout sessionId={checkout} mode={env.CASHFREE_ENV} /> : guest ? (
+              <div className="flex items-center gap-3 text-sm text-muted"><Lock className="h-4 w-4" /> Sign up to add money. <Link className="text-accent underline" href="/sign-up?claim=1">Create your account</Link></div>
+            ) : (
+              <form action={startTopup} className="grid gap-4 md:grid-cols-3">
+                <Field label="Amount (₹)" hint="₹100 to ₹50,000"><Input name="amount" type="number" min={100} max={50000} step={1} defaultValue={500} required /></Field>
+                <Field label="Your mobile number" hint="Required by the payment gateway"><Input name="phone" inputMode="numeric" placeholder="98765 43210" required /></Field>
+                <div className="flex items-end"><Submit disabled={!on}>Add money</Submit></div>
+              </form>
+            )}
+          </div>
+        </Card>
+      </div>
+      <Card className="mt-6">
+        <CardHeader title="History" />
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted"><tr><th className="p-3">When</th><th className="p-3">What</th><th className="p-3 text-right">Amount</th><th className="p-3 text-right">Balance</th></tr></thead>
+            <tbody>
+              {txs.length === 0 && <tr><td className="p-3 text-muted" colSpan={4}>No transactions yet.</td></tr>}
+              {txs.map((t) => (
+                <tr key={t.id} className="border-t border-line">
+                  <td className="p-3 whitespace-nowrap">{t.createdAt.toLocaleString("en-IN")}</td>
+                  <td className="p-3">{t.note || t.kind}</td>
+                  <td className={`p-3 text-right tabular-nums ${t.amountPaise < 0 ? "text-bad" : "text-ok"}`}>{t.amountPaise < 0 ? "−" : "+"}{rupees(Math.abs(t.amountPaise))}</td>
+                  <td className="p-3 text-right tabular-nums">{rupees(t.balanceAfterPaise)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}

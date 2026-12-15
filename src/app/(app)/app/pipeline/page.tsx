@@ -13,6 +13,7 @@ import { AutoRefresh } from "@/components/app/auto-refresh";
 import { removeKeyword, runPipeline } from "../actions/pipeline";
 import { STEP_DEFS, type SegmentResult } from "@/lib/research/agents";
 import { cn } from "@/lib/utils";
+import { DemoLinkButton } from "@/components/app/demo-link-button";
 import { GuestFeed } from "@/components/app/guest-feed";
 import { maskEmail, maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
 import { CampaignCards, type CampaignCard } from "@/components/app/campaign-cards";
@@ -198,7 +199,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                 <Field label="Company name"><Input name="companyName" defaultValue={company.name} /></Field>
                 <Field label="Country or city where you sell" hint="Used when no address is found."><Input name="location" defaultValue={last?.input.location ?? ""} placeholder={place ?? "Austin, Texas"} /></Field>
                 <Field label="Target a specific business type"><Input name="industry" defaultValue={last?.input.industry ?? ""} placeholder="dental clinic" /></Field>
-                <Field label="Demo booking link"><Input name="bookingUrl" defaultValue={last?.input.bookingUrl ?? profile?.bookingUrl ?? ""} placeholder="cal.com/you/demo" /></Field>
+                <div className="space-y-2"><Field label="Demo booking link"><Input name="bookingUrl" defaultValue={profile?.bookingUrl || last?.input.bookingUrl || ""} placeholder="cal.com/you/demo" /></Field><DemoLinkButton back="/app/pipeline" guest={Boolean(session.user.isGuest)} existing={false} /></div>
                 <Submit className="w-full" disabled={running}>{running ? "Agents are running…" : "Run the agents again"}</Submit>
               </form>
             </details>

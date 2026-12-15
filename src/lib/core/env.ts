@@ -61,6 +61,18 @@ const schema = z.object({
   /** Firecrawl: JavaScript-rendered page scraping. */
   FIRECRAWL_API_KEY: z.string().optional(),
 
+  /** Cashfree Payments (prepaid wallet top-ups). Both must be set to turn billing on. */
+  CASHFREE_APP_ID: z.string().optional(),
+  CASHFREE_SECRET_KEY: z.string().optional(),
+  CASHFREE_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
+  /** What each action costs, in paise (100 paise = 1 INR). */
+  PRICE_EMAIL_PAISE: z.coerce.number().int().min(0).default(50),
+  PRICE_WHATSAPP_PAISE: z.coerce.number().int().min(0).default(100),
+  /** Demo pages: use <slug>.<DEMO_BASE_DOMAIN> links once a wildcard DNS record points here. Otherwise links are <APP_URL>/d/<slug>. */
+  DEMO_BASE_DOMAIN: z.string().optional(),
+  DEMO_SUBDOMAINS: z.enum(["on", "off"]).default("off"),
+  GRAPH_API_VERSION: z.string().default("v21.0"),
+
   ZEROBOUNCE_API_KEY: z.string().optional(),
   ENABLE_SMTP_PROBE: z.enum(["true", "false"]).default("false"),
 
@@ -93,6 +105,7 @@ export const env = {
 export const features = {
   ai: () => Boolean(env.OPENAI_API_KEY || env.LLAMA_API_KEY || env.OPENROUTER_API_KEY || env.MISTRAL_API_KEY || env.NVIDIA_API_KEY || (env.EXTRA_LLM_URL && env.EXTRA_LLM_KEY) || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_AI_TOKEN) || env.LOCAL_LLM_URL) && env.DEMO_MODE !== "on",
   exa: () => Boolean(env.EXA_API_KEY),
+  billing: () => Boolean(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY),
   webSearch: () => Boolean(env.SERPER_API_KEY || (env.GOOGLE_CSE_API_KEY && env.GOOGLE_CSE_ID)),
   scraper: () => Boolean(env.SCRAPER_URL),
   firecrawl: () => Boolean(env.FIRECRAWL_API_KEY),

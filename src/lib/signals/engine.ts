@@ -18,6 +18,8 @@ const LINK_HINTS: Record<string, RegExp> = {
   careers: /career|jobs|hiring|join-us|work-with-us|vacanc/i,
   services: /service|treatment|menu|solution|product|what-we-do|pricing/i,
   booking: /book|appointment|schedule|reserve|reservation/i,
+  admissions: /admission|enquir|inquir|apply/i,
+  people: /placement|training|principal|management|administration|department|directory|faculty|leadership/i,
 };
 
 export const BOOKING_VENDORS = /calendly\.com|acuityscheduling|zocdoc|opentable|resy\.com|mindbody|simplybook|setmore|squareup\.com\/appointments|square\.site|fresha\.com|vagaro|booksy|schedulicity|jane\.app|nexhealth|localmed|healthgrades|tock|youcanbook|cal\.com|appointlet|zenoti|opendental|patientpop|solutionreach/i;
@@ -56,7 +58,7 @@ export async function snapshotSite(website: string): Promise<SiteSnapshot> {
       if (!picked.has(kind) && re.test(label) && abs.pathname !== "/") picked.set(kind, abs.toString());
     }
   });
-  const targets = [...new Set(["about", "contact", "careers", "services", "booking"].map((k) => picked.get(k)).filter(Boolean) as string[])].slice(0, 4);
+  const targets = [...new Set(["contact", "about", "admissions", "people", "careers", "services", "booking"].map((k) => picked.get(k)).filter(Boolean) as string[])].slice(0, 6);
   for (const t of targets) {
     try {
       const p = await fetchPage(t);
