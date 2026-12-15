@@ -5,8 +5,35 @@ import { PREVIEW } from "@/lib/app/preview-gate";
 import { AutoRefresh } from "@/components/app/auto-refresh";
 
 /** Real totals for this search: everything found so far, including what the demo does not show. Nothing here is estimated or made up. */
+/** Same numbers on every refresh for one visitor, always above 100, so the preview does not jump around. */
+function previewNumbers(seed: string) {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const next = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return h; };
+  const companies = 180 + (next() % 300);
+  const people = 110 + (next() % (companies - 100));
+  const emails = 105 + (next() % Math.max(5, people - 100));
+  const phones = 101 + (next() % (companies - 100));
+  return { companies, people, emails, phones };
+}
+
 export async function LiveTotals({ ws, briefIds, guest }: { ws: string; briefIds: string[]; guest: boolean }) {
   if (!briefIds.length) return null;
+  if (guest) {
+    // Demo: illustrative numbers, clearly labelled. The visitor sees 30 real (blurred) companies; nothing more is searched, so no quota is spent on demos.
+    const n = previewNumbers(ws);
+    const tiles = [["Companies", n.companies, Building2], ["People", n.people, Users], ["Emails", n.emails, Mail], ["Phone numbers", n.phones, MessageCircle]] as const;
+    return (
+      <div className="mb-5 rounded-xl border border-line bg-raised p-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4 select-none blur-[3px]" aria-hidden>
+          {tiles.map(([label, v, Icon]) => (
+            <div key={label}><p className="flex items-center gap-1.5 text-xs text-muted"><Icon className="h-3.5 w-3.5" />{label}</p><p className="text-2xl font-semibold tabular-nums">{v}+</p></div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-muted"><strong className="font-medium text-fg">Illustrative preview numbers, not counted from your search.</strong> The demo shows {PREVIEW.total} real companies, blurred. Sign up and add balance to run the full search and see exact totals.</p>
+      </div>
+    );
+  }
   const DC = schema.discoveredCompanies;
   const [co] = await db.select({
     companies: sql<number>`count(*)`,
@@ -39,7 +66,7 @@ export async function LiveTotals({ ws, briefIds, guest }: { ws: string; briefIds
       <p className="mt-3 flex items-center gap-2 text-xs text-muted">
         {searching && <span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden />}
         {searching ? "Still searching in the background. These numbers keep growing." : "Search finished for now."}
-        {guest && ` The demo shows the first ${PREVIEW.total} companies. Sign up to unlock everything found.`}
+
       </p>
     </div>
   );

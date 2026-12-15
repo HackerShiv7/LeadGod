@@ -9,6 +9,7 @@ import { recordUsage } from "@/lib/core/log";
 import { clamp, domainOf } from "@/lib/utils";
 import { findWebsite, linkedinPeople, phonesInHtml, socialContacts, wikidataContact } from "@/lib/enrichment/more-contacts";
 import { env } from "@/lib/core/env";
+import { tierOf } from "@/lib/billing/access";
 import * as cheerio from "cheerio";
 
 const BOOKING_WORDS = /book|appointment|schedul|reserv/i;
@@ -55,7 +56,7 @@ export async function processLead(leadId: string) {
   if (lead.isDemo) return processDemoLead(lead, minFit);
   // A listing without a website: look for the company's own site first, then fall back to public databases, LinkedIn results and social posts.
   if (!lead.website) {
-    const site = await findWebsite(lead.name, lead.city ?? lead.region);
+    const site = (await tierOf(ws)) === "paid" ? await findWebsite(lead.name, lead.city ?? lead.region) : null;
     if (site) {
       const dom = domainOf(site);
       await db.update(schema.discoveredCompanies).set({ website: site, domain: dom }).where(eq(schema.discoveredCompanies.id, leadId));
@@ -212,6 +213,8 @@ type Lead = typeof schema.discoveredCompanies.$inferSelect;
 async function extraStages(o: { lead: Lead; ws: string; leadId: string; sourceUrl: string; domain: string; pattern: Pattern | null }) {
   if (o.lead.isDemo || env.DEMO_MODE === "on") return;
   const { lead, ws, leadId } = o;
+  const tier = await tierOf(ws);
+  if (tier === "demo") return; // demo visitors never use lookups that cost quota
   const haveEmail = async () => (await db.select({ e: schema.contacts.email }).from(schema.contacts).where(eq(schema.contacts.discoveredCompanyId, leadId))).some((r) => r.e);
   const setPhone = async (p: string | null | undefined) => { if (p && !lead.phone) { lead.phone = p; await db.update(schema.discoveredCompanies).set({ phone: p }).where(eq(schema.discoveredCompanies.id, leadId)); } };
   const addInbox = async (email: string, via: string, url: string, title: string, conf: number) => {
@@ -225,8 +228,8 @@ async function extraStages(o: { lead: Lead; ws: string; leadId: string; sourceUr
     await setPhone(wd.phone);
     if (wd.email && !(await haveEmail())) await addInbox(wd.email, "Wikidata (public database)", wd.url, "Public database contact", 0.6);
   }
-  // 3 · LinkedIn results
-  if (!(await haveEmail())) {
+  // 3 · LinkedIn results (Google quota: paid users only)
+  if (tier === "paid" && !(await haveEmail())) {
     const people = await linkedinPeople(lead.name, lead.city ?? lead.region);
     for (const p of people) {
       const { first, last } = splitName(p.fullName);
@@ -240,7 +243,7 @@ async function extraStages(o: { lead: Lead; ws: string; leadId: string; sourceUr
     }
   }
   // 4 · social posts and ads
-  if (!(await haveEmail()) || !lead.phone) {
+  if (tier === "paid" && (!(await haveEmail()) || !lead.phone)) {
     const soc = await socialContacts(lead.name, lead.city ?? lead.region);
     await setPhone(soc.phones[0] ? `+${soc.phones[0].phone}` : null);
     if (!(await haveEmail())) for (const e of soc.emails.slice(0, 2)) await addInbox(e.email, "Google result of a social post", e.url, "Published in a social post", 0.5);

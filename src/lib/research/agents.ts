@@ -8,6 +8,7 @@ import { createDiscoveryJob, executeJob } from "@/lib/discovery/run";
 import { addContactToCampaign, ensureDraftCampaign } from "@/lib/campaigns/service";
 import { mapPool } from "@/lib/utils";
 import { enqueue } from "@/lib/jobs/queue";
+import { tierOf } from "@/lib/billing/access";
 import { PREVIEW } from "@/lib/app/preview-gate";
 import { wikidataSupports } from "@/lib/discovery/wikidata";
 import { overtureSupports } from "@/lib/discovery/overture";
@@ -76,6 +77,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
   // A guest preview searches only enough for 30 leads (5 per audience), and never spends web-search budget.
   const [who] = await db.select({ g: schema.users.isGuest }).from(schema.memberships).innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId)).where(eq(schema.memberships.workspaceId, ws)).limit(1);
   const isGuest = Boolean(who?.g);
+  const tier = await tierOf(ws);
 
   const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, companyId));
   const [profile] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, companyId));
@@ -207,7 +209,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
       await setSearch({ data: { segments: results, provider } });
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
-      const sources: ("overture" | "osm" | "wikidata" | "serper")[] = [...(features.webSearch() ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
+      const sources: ("overture" | "osm" | "wikidata" | "serper")[] = [...(features.webSearch() && tier === "paid" ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
       let okSources = 0;
       await Promise.all(sources.map(async (prov) => {
@@ -247,7 +249,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     // Too few for the area? Widen with web search (Exa) across the country, the continent and then the world, within a daily spending cap.
     const WANT = 100;
     let webNote = "";
-    if (!isGuest && results.reduce((n, x) => n + x.found, 0) < WANT && features.exa()) {
+    if (tier === "paid" && results.reduce((n, x) => n + x.found, 0) < WANT && features.exa()) {
       const [spent] = await db.select({ c: sql<number>`coalesce(sum(${schema.providerUsage.costCents}),0)` }).from(schema.providerUsage).where(and(eq(schema.providerUsage.provider, "exa"), gt(schema.providerUsage.createdAt, new Date(Date.now() - 24 * 3600_000))));
       if (Number(spent.c) < env.EXA_DAILY_CAP_CENTS) {
         await set(3, { detail: "Fewer than 100 so far: widening with web search across your country, continent and the world" });
@@ -309,7 +311,8 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       items: drafted && !aiEnabled() ? ["No AI key set: these are plain templates built only from facts on file. Add OPENAI_API_KEY for fully personalised copy."] : [],
     });
 
-    if (isGuest) await enqueue("guest.deepen", { companyId }, { workspaceId: ws, key: `deepen:${companyId}`, maxAttempts: 1 }).catch(() => {});
+    // Large background searches are for signed-up users with prepaid balance only. Demo visitors never use them.
+    if (tier === "paid") await enqueue("guest.deepen", { companyId }, { workspaceId: ws, key: `deepen:${companyId}`, maxAttempts: 1 }).catch(() => {});
     await audit(ws, actor, "pipeline.completed", { type: "agent_run", id: runId }, { segments: results.length });
     await save("done");
   } catch (e) {

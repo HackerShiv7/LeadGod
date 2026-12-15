@@ -3,7 +3,7 @@ import { resumeStaleRuns } from "@/lib/research/agents";
 import { db, schema } from "@/lib/db";
 import { enqueue, type JobType } from "./queue";
 import { executeJob, createDiscoveryJob } from "@/lib/discovery/run";
-import { deepenGuest } from "@/lib/research/deepen";
+import { deepenPaid } from "@/lib/research/deepen";
 import { sendTick } from "@/lib/sending/queue";
 import { syncAccount } from "@/lib/replies/sync";
 import { runAutopilot } from "@/lib/automation/autopilot";
@@ -16,7 +16,7 @@ export async function handleJob(job: Job) {
   const p = job.payload as Record<string, string>;
   switch (job.type as JobType) {
     case "discovery.run": await executeJob(p.jobId); return;
-    case "guest.deepen": if (job.workspaceId) await deepenGuest(job.workspaceId, p.companyId); return;
+    case "guest.deepen": if (job.workspaceId) await deepenPaid(job.workspaceId, p.companyId); return;
     case "send.tick": await sendTick(); return;
     case "replies.sync": {
       const accts = await db.select().from(schema.emailAccounts).where(and(eq(schema.emailAccounts.status, "active"), inArray(schema.emailAccounts.provider, ["gmail", "microsoft", "smtp"])));
