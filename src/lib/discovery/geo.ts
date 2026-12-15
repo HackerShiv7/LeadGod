@@ -60,10 +60,18 @@ const osmOf = (r?: NomRow) => (r?.osm_type && r.osm_id ? { type: r.osm_type, id:
  * Work out the places to search, nearest first. A place that is already a state or country starts there.
  * Continents are only returned when asked for, because they suit web search but not OpenStreetMap.
  */
-export async function placeLadder(location: string, opts: { continent?: boolean } = {}): Promise<Rung[]> {
+const pending = new Map<string, Promise<Rung[]>>();
+/** Searches that start together for the same place share one lookup, so the one-request-a-second limit is not used up by copies. */
+export function placeLadder(location: string, opts: { continent?: boolean } = {}): Promise<Rung[]> {
   const key = `${location.toLowerCase().trim()}|${opts.continent ? 1 : 0}`;
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) return Promise.resolve(hit);
+  const run = pending.get(key) ?? lookupLadder(location, opts, key).finally(() => pending.delete(key));
+  pending.set(key, run);
+  return run;
+}
+
+async function lookupLadder(location: string, opts: { continent?: boolean }, key: string): Promise<Rung[]> {
   const [first] = await nominatim({ q: location });
   if (!first) return [];
   const fb = bboxOf(first);

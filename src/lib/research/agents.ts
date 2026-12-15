@@ -248,7 +248,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
         await Promise.race([searchAll.catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
         for (const x of results) {
           try {
-            await db.update(schema.leadBriefs).set({ dailyLeadTarget: 12 + round * 8 }).where(eq(schema.leadBriefs.id, x.briefId));
+            await db.update(schema.leadBriefs).set({ dailyLeadTarget: 12 + round * 3 }).where(eq(schema.leadBriefs.id, x.briefId));
             const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: x.briefId, kind: "brief", provider: "osm", actor });
             if (job.status === "pending") await executeJob(job.id);
           } catch { /* a busy map server must not stop the demo */ }

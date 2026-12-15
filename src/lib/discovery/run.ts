@@ -72,7 +72,7 @@ export async function osmLadder(industry: string, location: string, limit: numbe
   let lastErr: Error | null = null, ok = 0;
   const take = (list: Candidate[]) => { let n = 0; for (const c of list) if (!seen.has(c.sourceRef) && out.length < limit) { seen.add(c.sourceRef); out.push(c); n++; } return n; };
 
-  if (limit > 6) {
+  if (limit >= 20) { // demo searches (small limits) stay on the quick nearest-first path
     // Full search: the city, the whole state and the whole country are searched at the same time, and the state and country are cut into
     // tiles that run side by side. Results are merged nearest first (city, then state, then country), so nearby businesses always come first.
     const grid = (b: [number, number, number, number], k: number) => {
