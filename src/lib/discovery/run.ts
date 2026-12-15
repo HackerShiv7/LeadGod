@@ -107,10 +107,12 @@ export async function osmLadder(industry: string, location: string, limit: numbe
     return all.sort((a, b) => dist(a) - dist(b)).slice(0, limit);
   }
 
+  // Each step gets 25 s and the whole search 70 s, so a busy map server cannot hold a quick search for minutes (a slow answer is still saved for next time).
+  const stop = Date.now() + 70_000;
   for (const r of rungs) {
-    if (out.length >= limit) break;
+    if (out.length >= limit || Date.now() > stop) break;
     try {
-      const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: limit - out.length + 5, area: r.osm });
+      const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: limit - out.length + 5, area: r.osm, limitMs: 25_000 });
       ok++;
       await note(`Searched ${r.scope} "${r.label}": ${take(list)} business(es)`);
     } catch (e) { lastErr = e as Error; await note(`Searched ${r.scope} "${r.label}": ${(e as Error).message.slice(0, 120)}`); }
