@@ -1,6 +1,7 @@
 import { and, inArray, sql } from "drizzle-orm";
 import { Building2, Mail, MessageCircle, Users } from "lucide-react";
 import { db, schema } from "@/lib/db";
+import { canHaveWhatsApp, toE164 } from "@/lib/whatsapp/phone";
 import { AutoRefresh } from "@/components/app/auto-refresh";
 
 /** Real totals for this search: everything found so far, including what the demo does not show. Nothing here is estimated or made up. */
@@ -10,8 +11,9 @@ export async function LiveTotals({ ws, briefIds }: { ws: string; briefIds: strin
   const [co] = await db.select({
     companies: sql<number>`count(*)`,
     phones: sql<number>`coalesce(sum(case when ${DC.phone} is not null and ${DC.phone} != '' then 1 else 0 end),0)`,
-    mobiles: sql<number>`coalesce(sum(case when ${DC.phone} glob '+91[6-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' or ${DC.phone} glob '[6-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' then 1 else 0 end),0)`,
   }).from(DC).where(inArray(DC.briefId, briefIds));
+  const phoneRows = await db.select({ p: DC.phone }).from(DC).where(and(inArray(DC.briefId, briefIds), sql`${DC.phone} is not null and ${DC.phone} != ''`));
+  const mobiles = phoneRows.filter((r) => { const e = toE164(r.p!); return e && canHaveWhatsApp(e); }).length;
   const [pe] = await db.select({ people: sql<number>`count(*)`, emails: sql<number>`coalesce(sum(case when ${schema.contacts.email} is not null then 1 else 0 end),0)` })
     .from(schema.contacts).innerJoin(DC, sql`${DC.id} = ${schema.contacts.discoveredCompanyId}`).where(inArray(DC.briefId, briefIds));
   const [busy] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveryJobs).where(and(sql`${schema.discoveryJobs.workspaceId} = ${ws}`, inArray(schema.discoveryJobs.status, ["pending", "running"])));
@@ -21,7 +23,7 @@ export async function LiveTotals({ ws, briefIds }: { ws: string; briefIds: strin
     { label: "Companies", n: Number(co.companies), Icon: Building2 },
     { label: "People", n: Number(pe.people), Icon: Users },
     { label: "Emails", n: Number(pe.emails), Icon: Mail },
-    { label: "Phone numbers", n: Number(co.phones), Icon: MessageCircle, sub: `${Number(co.mobiles)} on WhatsApp` },
+    { label: "Phone numbers", n: Number(co.phones), Icon: MessageCircle, sub: `${mobiles} on WhatsApp` },
   ];
   return (
     <div className="mb-5 rounded-xl border border-line bg-raised p-4">
