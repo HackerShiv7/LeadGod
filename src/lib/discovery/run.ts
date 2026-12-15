@@ -121,6 +121,12 @@ export async function osmLadder(industry: string, location: string, limit: numbe
   return out;
 }
 
+/** No single source may hold a search for more than two minutes: a stuck one is stopped and the others carry on. */
+const cap = <T,>(p: Promise<T>, ms = 120_000): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<T>((_, no) => { timer = setTimeout(() => no(new Error(`this source took longer than ${Math.round(ms / 1000)} s and was stopped`)), ms); })]).finally(() => clearTimeout(timer));
+};
+
 const push = async (jobId: string, line: string) =>
   db.update(schema.discoveryJobs).set({ log: sql`json_insert(${schema.discoveryJobs.log}, '$[#]', ${`${new Date().toISOString().slice(11, 19)} ${line}`})` }).where(eq(schema.discoveryJobs.id, jobId));
 
@@ -150,12 +156,12 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         const origin = location ? await originOf(location).catch(() => null) : null;
         const lessons = await learned(ws, job.companyId);
         let list;
-        if (q.provider === "osm") list = await osmLadder(industry, location, perQuery, (s) => push(jobId, s));
-        else if (q.provider === "overture") list = await overtureLadder(industry, location, perQuery, (s) => push(jobId, s));
-        else if (q.provider === "serper") list = await serperLadder(industry, location, perQuery, (s) => push(jobId, s));
-        else if (q.provider === "geoapify") list = await geoapifyLadder(industry, location, perQuery, (s) => push(jobId, s));
-        else if (q.provider === "wikidata") list = await searchWikidata({ industry, location, limit: perQuery });
-        else if (q.provider === "exa") { list = await searchExa(q.query, EXA_PER_QUERY); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
+        if (q.provider === "osm") list = await cap(osmLadder(industry, location, perQuery, (s) => push(jobId, s)));
+        else if (q.provider === "overture") list = await cap(overtureLadder(industry, location, perQuery, (s) => push(jobId, s)));
+        else if (q.provider === "serper") list = await cap(serperLadder(industry, location, perQuery, (s) => push(jobId, s)));
+        else if (q.provider === "geoapify") list = await cap(geoapifyLadder(industry, location, perQuery, (s) => push(jobId, s)));
+        else if (q.provider === "wikidata") list = await cap(searchWikidata({ industry, location, limit: perQuery }));
+        else if (q.provider === "exa") { list = await cap(searchExa(q.query, EXA_PER_QUERY)); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
         // Web results are only as good as the query, so each one is double-checked against the profession before it is saved.
         if ((q.provider === "exa" || q.provider === "overture" || q.provider === "serper") && industry) {
