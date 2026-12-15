@@ -9,7 +9,7 @@ export default function ContactPage() {
     <article className="mx-auto max-w-3xl px-5 pb-24 pt-32 text-ink-2">
       <h1 className="font-display text-4xl text-ink md:text-5xl">Contact</h1>
       <p className="mt-4 leading-relaxed">Questions about LeadGod, your account, billing, or how we handle data? Write to the owner directly.</p>
-      <section className="mt-10 rounded-2xl border border-ink/10 bg-white/60 p-6 md:p-8" aria-labelledby="owner">
+      <section className="mt-10 rounded-2xl border border-ink/15 bg-ink/5 p-6 md:p-8" aria-labelledby="owner">
         <p className="text-sm uppercase tracking-wide text-ink-3">Legal owner of this service</p>
         <h2 id="owner" className="mt-2 text-2xl font-semibold text-ink">{OWNER.name}</h2>
         <p className="text-ink-3">{OWNER.role}</p>
