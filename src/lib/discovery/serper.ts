@@ -1,5 +1,5 @@
 import { features } from "@/lib/core/env";
-import { webSearch } from "./websearch";
+import { mapsSearch, webSearch } from "./websearch";
 import { placeLadder } from "./geo";
 import type { Candidate } from "./types";
 
@@ -23,7 +23,18 @@ export async function serperLadder(industry: string, location: string, limit: nu
   for (const r of labels) {
     if (out.length >= limit) break;
     try {
-      const hits = await webSearch(`${industry} in ${r.label}`, { num: 10 });
+      // Google Maps listings first (they carry phone, address and website), then ordinary Google results.
+      const cc = (await placeLadder(location).catch(() => []))[0]?.countryCode;
+      const places = await mapsSearch(`${industry} in ${r.label}`, { num: 20, country: cc }).catch(() => []);
+      let nm = 0;
+      for (const p of places) {
+        const key = p.website ? host(p.website) : `cid${p.cid}`;
+        if (!key || seen.has(key) || out.length >= limit) continue;
+        seen.add(key); nm++;
+        out.push({ name: p.name.slice(0, 90), website: p.website ? new URL(p.website).origin : null, phone: p.phone, address: p.address, city: r.scope === "city" ? r.label : null, region: r.scope === "state" ? r.label : null, lat: p.lat, lon: p.lon, industry, description: p.category, sourceRef: `maps/${p.cid}`, sourceUrl: `https://www.google.com/maps?cid=${p.cid}` });
+      }
+      if (nm) await note(`Google Maps for ${r.scope} "${r.label}": ${nm} place(s) with phone numbers`);
+      const hits = out.length >= limit ? [] : await webSearch(`${industry} in ${r.label}`, { num: 10 });
       let n = 0;
       for (const h of hits) {
         const hh = host(h.url);

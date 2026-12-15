@@ -27,3 +27,17 @@ export async function webSearch(query: string, opts: { country?: string; num?: n
   }
   throw new Error("No web search key. Set SERPER_API_KEY, or GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID.");
 }
+
+export type MapPlace = { name: string; address: string | null; phone: string | null; website: string | null; lat: number | null; lon: number | null; category: string | null; cid: string };
+
+/** Google Maps listings through Serper's official Maps endpoint (not scraped). Needs SERPER_API_KEY; returns [] without it. */
+export async function mapsSearch(query: string, opts: { country?: string; num?: number } = {}): Promise<MapPlace[]> {
+  if (!env.SERPER_API_KEY) return [];
+  const res = await fetch("https://google.serper.dev/places", {
+    method: "POST", headers: { "content-type": "application/json", "x-api-key": env.SERPER_API_KEY },
+    body: JSON.stringify({ q: query, num: Math.min(20, opts.num ?? 20), ...(opts.country ? { gl: opts.country.toLowerCase() } : {}) }), signal: AbortSignal.timeout(25_000),
+  });
+  if (!res.ok) throw new Error(`Serper Maps ${res.status}`);
+  const j = (await res.json()) as { places?: { title?: string; address?: string; phoneNumber?: string; website?: string; latitude?: number; longitude?: number; category?: string; cid?: string }[] };
+  return (j.places ?? []).flatMap((p) => (p.title && p.cid ? [{ name: p.title, address: p.address ?? null, phone: p.phoneNumber ?? null, website: p.website ?? null, lat: p.latitude ?? null, lon: p.longitude ?? null, category: p.category ?? null, cid: String(p.cid) }] : []));
+}

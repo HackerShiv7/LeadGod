@@ -98,8 +98,8 @@ const OVERPASS_DEFAULT = "https://overpass-api.de/api/interpreter";
 const mirrors = () => [...new Set([
   // A server the owner configured goes first. The default main server bans addresses that send too much, so it is not first.
   ...(env.OVERPASS_URL !== OVERPASS_DEFAULT ? [env.OVERPASS_URL] : []),
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter", OVERPASS_DEFAULT,
   "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter", OVERPASS_DEFAULT,
 ])];
 type OverpassData = { elements: { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }[] };
 
