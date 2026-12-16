@@ -4,6 +4,7 @@ import { AuthForm } from "../auth-form";
 import { Logo } from "@/components/marketing/nav";
 import { features } from "@/lib/core/env";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Welcome back" };
 
 export default function Page() {

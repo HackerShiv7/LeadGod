@@ -4,6 +4,7 @@ import { AuthForm } from "../auth-form";
 import { Logo } from "@/components/marketing/nav";
 import { features } from "@/lib/core/env";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Create your workspace" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ claim?: string }> }) {
