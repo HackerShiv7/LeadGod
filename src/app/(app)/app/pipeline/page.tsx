@@ -13,8 +13,8 @@ import { AutoRefresh } from "@/components/app/auto-refresh";
 import { removeKeyword, runPipeline } from "../actions/pipeline";
 import { STEP_DEFS, type SegmentResult } from "@/lib/research/agents";
 import { cn } from "@/lib/utils";
-import { countryOf } from "@/lib/app/country";
-import { DraftPopup, LockedCountryFilter, Outreach, type Draft } from "@/components/app/outreach";
+import { COUNTRIES } from "@/lib/app/country";
+import { DraftPopup, LockedCountrySearch, Outreach, type Draft } from "@/components/app/outreach";
 import { whatsappDraft } from "@/lib/copywriting/whatsapp-draft";
 import { balance, billingOn } from "@/lib/billing/wallet";
 import { DemoLinkButton } from "@/components/app/demo-link-button";
@@ -35,7 +35,7 @@ const Icon = ({ s, className = "h-5 w-5" }: { s: AgentStep["status"]; className?
   s === "failed" ? <XCircle className={cn(className, "text-bad")} /> : s === "skipped" ? <MinusCircle className={cn(className, "text-muted")} /> : <Circle className={cn(className, "text-muted/50")} />;
 const Chips = ({ list }: { list: string[] }) => <div className="mt-2 flex flex-wrap gap-2">{list.map((c) => <span key={c} className="rounded-full bg-accent/15 px-2.5 py-1 text-xs text-accent">{c}</span>)}</div>;
 
-export default async function PipelinePage({ searchParams }: { searchParams: Promise<Flashable & { tab?: string; country?: string }> }) {
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<Flashable & { tab?: string }> }) {
   const { company, session, ws } = await appContext();
   const guest = session.user.isGuest;
   const q = await searchParams;
@@ -86,11 +86,6 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     return { id: l.id, name: l.name, sub: prettyPhone(e!), to: `${l.name} · ${prettyPhone(e!)}`, body: whatsappDraft(seller, { name: l.name, city: l.city }), href: "/app/whatsapp" };
   });
   const tab = q.tab === "companies" || q.tab === "people" || q.tab === "emails" || q.tab === "phones" ? q.tab : !running && emailDrafts.length ? "emails" : "companies";
-  // Country filter: signed-up users filter every company found; demo visitors see it locked.
-  const all = !guest && briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(sql`${DC.distanceKm} is null`, asc(DC.distanceKm), desc(DC.lastSeenAt)).limit(1000) : [];
-  const countries = [...new Set(all.map(countryOf).filter(Boolean))].sort();
-  const country = q.country && countries.includes(q.country) ? q.country : "";
-  const listed = country ? all.filter((l) => countryOf(l) === country).slice(0, 40) : found;
   const tabHref = (t: string) => `/app/pipeline?tab=${t}#results`;
 
   return (
@@ -171,6 +166,20 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                   <p className="text-xs text-muted">Found by searching your keywords on the web, nearest first. Check each one before relying on it.</p>
                 </div>
               )}
+              {s.key === "prospects" && (guest ? <LockedCountrySearch /> : (
+                <form action={runPipeline} className="mt-4 flex flex-wrap items-end gap-2">
+                  {/* The other settings of the last search are kept. */}
+                  <input type="hidden" name="industry" value={last?.input.industry ?? ""} />
+                  <input type="hidden" name="bookingUrl" value={profile?.bookingUrl || last?.input.bookingUrl || ""} />
+                  <label className="text-sm"><span className="mb-1 block text-muted">Search for customers in</span>
+                    <select name="country" required defaultValue={COUNTRIES.includes(last?.input.location ?? "") ? last!.input.location : ""} className="h-10 w-64 max-w-full rounded-lg border border-line bg-raised px-3">
+                      <option value="" disabled>Choose a country</option>
+                      {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                  <Submit disabled={running}>{running ? "Searching…" : "Search this country"}</Submit>
+                </form>
+              ))}
               {s.key === "prospects" && running && s.status !== "pending" && (
                 <div className="mt-4 rounded-xl border border-line bg-raised/40 p-3" role="status" aria-live="polite">
                   <div className="flex items-center gap-2 text-sm font-medium"><Loader2 className="h-4 w-4 animate-spin text-accent" />Collecting public data · {segs.reduce((n, x) => n + x.found, 0) || found.length} businesses so far</div>
@@ -195,20 +204,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                   <a key={k} href={tabHref(k)} className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm", tab === k ? "bg-raised font-medium" : "text-muted hover:bg-raised/60")}><I className="h-4 w-4" />{label}<span className="text-xs text-muted">{n}</span></a>
                 ))}
               </div>
-              {tab === "companies" && guest && <LockedCountryFilter country={found[0] ? countryOf(found[0]) : ""} />}
-              {tab === "companies" && !guest && countries.length > 0 && (
-                <form method="get" className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 text-sm">
-                  <input type="hidden" name="tab" value="companies" />
-                  <label htmlFor="country" className="text-muted">Country</label>
-                  <select id="country" name="country" defaultValue={country} className="h-10 rounded-lg border border-line bg-raised px-3">
-                    <option value="">All countries</option>
-                    {countries.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <button type="submit" className="h-10 rounded-lg border border-line px-3 hover:border-accent">Apply</button>
-                </form>
-              )}
               {tab === "companies" && guest && <GuestFeed rows={found.map((l) => ({ id: l.id, name: l.name, website: l.website, city: l.city }))} running={running} />}
-              {tab === "companies" && !guest && <ul className="divide-y divide-line">{listed.map((l) => (
+              {tab === "companies" && !guest && <ul className="divide-y divide-line">{found.map((l) => (
                 <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="truncate font-medium">{l.name}</div><div className="truncate text-xs text-muted">{[l.website?.replace(/^https?:\/\//, ""), l.city].filter(Boolean).join(" · ")}</div></div><span className="ml-auto flex items-center gap-2"><Badge>{l.status}</Badge>{(["good", "bad"] as const).map((v) => (<form key={v} action={rateLead}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="verdict" value={v} /><button type="submit" title={v === "good" ? "Good lead" : "Bad lead: never save it again"} aria-label={v === "good" ? "Mark as good lead" : "Mark as bad lead"} className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-raised">{v === "good" ? "Good" : "Bad"}</button></form>))}</span></li>
               ))}</ul>}
               {tab === "phones" && <Outreach items={whatsappDrafts} channel="whatsapp" wallet={wallet} />}

@@ -132,16 +132,16 @@ export function DraftPopup({ runId, email, whatsapp, wallet }: { runId: string; 
   );
 }
 
-/** The country filter as a demo visitor sees it: visible, locked, and asking for an account and a top-up. */
-export function LockedCountryFilter({ country }: { country: string }) {
+/** The country search as a demo visitor sees it: visible, locked, and opening the one-step payment popup. */
+export function LockedCountrySearch() {
   const [ask, setAsk] = useState(false);
-  const wallet = { href: "/sign-up?claim=1&pay=1", guest: true };
   return (
-    <div className="border-b border-line px-4 py-3">
-      <button type="button" onClick={() => setAsk(true)} className="inline-flex items-center gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-sm hover:border-accent" aria-label="Country filter, locked">
-        <Lock className="h-4 w-4 text-muted" />Country: {country || "All countries"}
+    <div className="mt-4">
+      <p className="mb-1 text-sm text-muted">Search for customers in</p>
+      <button type="button" onClick={() => setAsk(true)} className="inline-flex h-10 w-64 max-w-full items-center gap-2 rounded-lg border border-line bg-raised px-3 text-sm hover:border-accent" aria-label="Country search, locked">
+        <Lock className="h-4 w-4 text-muted" />Choose a country
       </button>
-      <WalletPrompt wallet={wallet} open={ask} onClose={() => setAsk(false)} />
+      <WalletPrompt wallet={{ href: "/sign-up?claim=1&pay=1", guest: true }} open={ask} onClose={() => setAsk(false)} />
     </div>
   );
 }

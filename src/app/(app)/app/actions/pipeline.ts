@@ -2,14 +2,17 @@
 import { after } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { COUNTRIES } from "@/lib/app/country";
 import { run, str } from "@/lib/app/action-utils";
 import { assertPublicUrl } from "@/lib/core/safe-fetch";
 import { runAgentPipeline, startRun } from "@/lib/research/agents";
 
 export async function runPipeline(fd: FormData) {
-  return run("/app/pipeline", async ({ ws, company }) => {
+  return run("/app/pipeline", async ({ ws, session, company }) => {
     if (!company) throw new Error("Create a company first.");
-    const location = str(fd, "location").slice(0, 120);
+    // Choosing a country to search is for accounts; a demo visitor's choice is ignored. A chosen country wins over typed text.
+    const country = !session.user.isGuest && COUNTRIES.includes(str(fd, "country")) ? str(fd, "country") : "";
+    const location = country || str(fd, "location").slice(0, 120);
     const name = str(fd, "companyName").trim().slice(0, 60);
     if (name) await db.update(schema.companies).set({ name }).where(and(eq(schema.companies.id, company.id), eq(schema.companies.workspaceId, ws)));
     let bookingUrl = str(fd, "bookingUrl").slice(0, 300);
