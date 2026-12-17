@@ -6,7 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN mkdir -p data && npm run build
+# The webpack cache is only for faster rebuilds; in the image it is dead weight on a small server disk.
+RUN mkdir -p data && npm run build && rm -rf .next/cache
 ENV NODE_ENV=production DATABASE_URL=file:/data/leadpilot.db
 VOLUME /data
 EXPOSE 3000
