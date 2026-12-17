@@ -7,7 +7,8 @@ import { features } from "@/lib/core/env";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Welcome back" };
 
-export default function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ pay?: string }> }) {
+  const pay = (await searchParams).pay === "1";
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
       <div className="flex flex-col justify-center px-6 py-12 sm:px-14">
@@ -16,7 +17,7 @@ export default function Page() {
           <h1 className="mt-10 text-3xl font-semibold tracking-tight">Welcome back</h1>
           <p className="mt-2 text-ink-3">Sign in to your sales workspace.</p>
           <div className="mt-8"><Suspense><AuthForm mode="sign-in" google={features.gmail()} /></Suspense></div>
-          <p className="mt-6 text-sm text-ink-3"><>New here? <Link className="text-accent hover:underline" href="/sign-up">Create an account</Link></></p>
+          <p className="mt-6 text-sm text-ink-3"><>New here? <Link className="text-accent hover:underline" href={pay ? "/sign-up?claim=1&pay=1" : "/sign-up"}>Create an account</Link></></p>
         </div>
       </div>
       <aside className="relative hidden overflow-hidden bg-ink p-14 text-paper lg:flex lg:flex-col lg:justify-end">

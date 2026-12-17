@@ -17,6 +17,8 @@ export async function GET(req: Request) {
   const jar = await cookies();
   const expected = jar.get("lp_google_login")?.value;
   jar.delete("lp_google_login");
+  const pay = jar.get("lp_pay")?.value === "1";
+  jar.delete("lp_pay");
   if (!expected || expected !== state || !unsign(state)?.startsWith("login:")) return back("Google sign-in check failed. Try again.");
   const code = url.searchParams.get("code");
   if (!code) return back("Google sign-in was cancelled.");
@@ -39,7 +41,7 @@ export async function GET(req: Request) {
     const [m] = await db.select().from(schema.memberships).where(eq(schema.memberships.userId, existing.id)).limit(1);
     if (!m) return back("This account has no workspace.");
     await createSession(existing.id, m.workspaceId);
-    return NextResponse.redirect(`${env.APP_URL}/app`);
+    return NextResponse.redirect(`${env.APP_URL}${pay ? "/app/billing" : "/app"}`);
   }
 
   // A guest who continues with Google keeps what they built: the same user row is upgraded in place.
@@ -47,8 +49,9 @@ export async function GET(req: Request) {
   if (current?.user.isGuest) {
     await db.update(schema.users).set({ name, email, passwordHash: await hashPassword(randomToken(24)), isGuest: false }).where(eq(schema.users.id, current.user.id));
     await db.update(schema.workspaces).set({ name: `${name.split(" ")[0]}'s workspace` }).where(eq(schema.workspaces.id, current.workspace.id));
+    await db.update(schema.autopilotSettings).set({ enabled: true, dailyLeadLimit: 100 }).where(eq(schema.autopilotSettings.workspaceId, current.workspace.id)); // same as signing up with email
     await audit(current.workspace.id, { type: "user", id: current.user.id }, "account.claimed", { type: "workspace", id: current.workspace.id }, { via: "google" });
-    return NextResponse.redirect(`${env.APP_URL}/app/pipeline`);
+    return NextResponse.redirect(`${env.APP_URL}${pay ? "/app/billing" : "/app/pipeline"}`);
   }
 
   const [user] = await db.insert(schema.users).values({ name, email, passwordHash: await hashPassword(randomToken(24)) }).returning();
@@ -56,5 +59,5 @@ export async function GET(req: Request) {
   await db.insert(schema.memberships).values({ userId: user.id, workspaceId: workspace.id, role: "owner" });
   await audit(workspace.id, { type: "user", id: user.id }, "workspace.created", { type: "workspace", id: workspace.id }, { via: "google" });
   await createSession(user.id, workspace.id);
-  return NextResponse.redirect(`${env.APP_URL}/app`);
+  return NextResponse.redirect(`${env.APP_URL}${pay ? "/app/billing" : "/app"}`);
 }

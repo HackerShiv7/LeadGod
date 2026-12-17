@@ -50,7 +50,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           <CardHeader title="Add money" description={`Pay by UPI, card or net banking on ${features.razorpay() ? "Razorpay" : "Cashfree"}'s secure page.`} />
           <div className="p-5">
             {rzp && env.RAZORPAY_KEY_ID ? <RazorpayCheckout keyId={env.RAZORPAY_KEY_ID} orderId={rzp.orderId} amountPaise={rzp.amountPaise} email={session.user.email} phone="" callbackUrl={`${env.APP_URL}/api/razorpay/return`} back="/app/billing" /> : checkout ? <CashfreeCheckout sessionId={checkout} mode={env.CASHFREE_ENV} /> : guest ? (
-              <div className="flex items-center gap-3 text-sm text-muted"><Lock className="h-4 w-4" /> Sign up to add money. <Link className="text-accent underline" href="/sign-up?claim=1">Create your account</Link></div>
+              <div className="flex items-center gap-3 text-sm text-muted"><Lock className="h-4 w-4" /> Sign up to add money. <Link className="text-accent underline" href="/sign-up?claim=1&pay=1">Create your account</Link></div>
             ) : (
               <form action={startTopup} className="grid gap-4 md:grid-cols-3">
                 <Field label="Amount (₹)" hint="Minimum ₹2,000, maximum ₹50,000"><Input name="amount" type="number" min={2000} max={50000} step={1} defaultValue={2000} required /></Field>

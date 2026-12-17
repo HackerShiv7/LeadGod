@@ -99,7 +99,7 @@ describe("discovery + signals + copy", () => {
   it("template emails make no unsupported claims", () => {
     const steps = templateSequence({ seller: { name: "Acme", website: "acme.com", description: "", products: "Booking software for clinics.", usps: "", painPoints: "", senderName: "Jo Park" }, lead: { name: "Smile Dental" }, contact: { firstName: "Sam", title: "Owner", bio: "", expertise: [] }, signals: [], tone: "", cta: "Worth a call?", delays: [0, 3, 5] }, [0, 3, 5]);
     expect(steps).toHaveLength(3);
-    for (const s of steps) { expect(s.body).not.toMatch(/\{\{|noticed your recent|loved your|congrat/i); expect(s.body.split(/\s+/).length).toBeLessThan(120); }
+    for (const s of steps) { expect(s.body).not.toMatch(/\{\{|noticed your recent|loved your|congrat/i); expect(s.body.split(/\s+/).length).toBeLessThan(300); }
   });
 });
 

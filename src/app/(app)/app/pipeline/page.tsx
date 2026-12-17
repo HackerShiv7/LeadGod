@@ -13,6 +13,10 @@ import { AutoRefresh } from "@/components/app/auto-refresh";
 import { removeKeyword, runPipeline } from "../actions/pipeline";
 import { STEP_DEFS, type SegmentResult } from "@/lib/research/agents";
 import { cn } from "@/lib/utils";
+import { countryOf } from "@/lib/app/country";
+import { DraftPopup, LockedCountryFilter, Outreach, type Draft } from "@/components/app/outreach";
+import { whatsappDraft } from "@/lib/copywriting/whatsapp-draft";
+import { balance, billingOn } from "@/lib/billing/wallet";
 import { DemoLinkButton } from "@/components/app/demo-link-button";
 import { rateLead } from "../actions/feedback";
 import { LiveTotals } from "@/components/app/live-totals";
@@ -31,12 +35,11 @@ const Icon = ({ s, className = "h-5 w-5" }: { s: AgentStep["status"]; className?
   s === "failed" ? <XCircle className={cn(className, "text-bad")} /> : s === "skipped" ? <MinusCircle className={cn(className, "text-muted")} /> : <Circle className={cn(className, "text-muted/50")} />;
 const Chips = ({ list }: { list: string[] }) => <div className="mt-2 flex flex-wrap gap-2">{list.map((c) => <span key={c} className="rounded-full bg-accent/15 px-2.5 py-1 text-xs text-accent">{c}</span>)}</div>;
 
-export default async function PipelinePage({ searchParams }: { searchParams: Promise<Flashable & { tab?: string }> }) {
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<Flashable & { tab?: string; country?: string }> }) {
   const { company, session, ws } = await appContext();
   const guest = session.user.isGuest;
   const q = await searchParams;
   if (!company) return <NoCompany />;
-  const tab = q.tab === "people" || q.tab === "emails" || q.tab === "phones" ? q.tab : "companies";
   const [last] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.companyId, company.id)).orderBy(desc(schema.agentRuns.createdAt)).limit(1);
   const [profile] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, company.id));
   const running = last?.status === "running" && Date.now() - last.createdAt.getTime() < 15 * 60_000;
@@ -69,12 +72,33 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   // What the searches are doing right now, newest first, so a long step never looks frozen.
   const jobs = running && briefIds.length ? await db.select({ log: schema.discoveryJobs.log }).from(schema.discoveryJobs).where(inArray(schema.discoveryJobs.briefId, briefIds)) : [];
   const activityLines = jobs.flatMap((j) => j.log ?? []).filter((x) => !/^Planned |failed|No OpenStreetMap/i.test(x)).sort((a, b) => b.localeCompare(a)).slice(0, 8);
+  const balancePaise = guest ? 0 : await balance(ws);
+  // Who may send: a guest signs up first; a signed-in user needs money in the wallet (when payments are on).
+  const wallet = guest ? { href: "/sign-up?claim=1&pay=1", guest: true } : billingOn() && balancePaise <= 0 ? { href: "/app/billing", guest: false } : null;
+  const emailDrafts: Draft[] = drafts.map(({ cl, c, l }, i) => {
+    const m = seqOf.get(cl.id);
+    if (guest && tierOf(i) !== "open") return { id: cl.id, name: maskText(c.fullName), sub: "Unlock with an account", to: "", body: "", locked: true };
+    return { id: cl.id, name: c.fullName, sub: [c.title, l.name].filter(Boolean).join(" · "), to: `${c.fullName} <${c.email}>`, subject: m?.subject ?? "", body: m?.body ?? "", href: `/app/campaigns/${cl.campaignId}` };
+  }).filter((d) => d.locked || d.body);
+  const seller = { name: company.name, offer: profile?.productsServices || profile?.description || "", usps: profile?.uniqueSellingPropositions ?? "", pain: profile?.painPoints ?? "", website: company.website ?? "" };
+  const whatsappDrafts: Draft[] = found.map((l) => ({ l, e: l.phone ? toE164(l.phone) : null })).filter((x) => x.e && canHaveWhatsApp(x.e)).map(({ l, e }, i) => {
+    if (guest && tierOf(i) !== "open") return { id: l.id, name: maskText(l.name), sub: "Unlock with an account", to: "", body: "", locked: true };
+    return { id: l.id, name: l.name, sub: prettyPhone(e!), to: `${l.name} · ${prettyPhone(e!)}`, body: whatsappDraft(seller, { name: l.name, city: l.city }), href: "/app/whatsapp" };
+  });
+  const tab = q.tab === "companies" || q.tab === "people" || q.tab === "emails" || q.tab === "phones" ? q.tab : !running && emailDrafts.length ? "emails" : "companies";
+  // Country filter: signed-up users filter every company found; demo visitors see it locked.
+  const all = !guest && briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(sql`${DC.distanceKm} is null`, asc(DC.distanceKm), desc(DC.lastSeenAt)).limit(1000) : [];
+  const countries = [...new Set(all.map(countryOf).filter(Boolean))].sort();
+  const country = q.country && countries.includes(q.country) ? q.country : "";
+  const listed = country ? all.filter((l) => countryOf(l) === country).slice(0, 40) : found;
   const tabHref = (t: string) => `/app/pipeline?tab=${t}#results`;
 
   return (
     <>
       <PageHeader title="Find leads" description="Everything runs on its own from your website or a short description. Drafts only: nothing is sent without your click." />
       <Flash {...q} />
+      {!guest && balancePaise > 0 && <p role="status" className="mb-4 rounded-xl border border-ok/40 bg-ok/10 px-4 py-3 text-sm">Your credits are ready. Find and send to as many clients as your balance covers, every day, within safe sending limits.</p>}
+      {!running && last?.status === "done" && wallet && (emailDrafts.length > 0 || whatsappDrafts.length > 0) && <DraftPopup runId={last.id} email={emailDrafts.find((d) => !d.locked)} whatsapp={whatsappDrafts.find((d) => !d.locked)} wallet={wallet} />}
       {running && <AutoRefresh ms={3000} />}
       <LiveTotals ws={ws} briefIds={briefIds} />
 
@@ -95,7 +119,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         </nav>
 
         {/* Right: one section per step */}
-        <div className="min-w-0 space-y-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {steps.map((s, i) => (
             <Card key={s.key} id={`step-${s.key}`} className={cn("scroll-mt-4 p-5", s.status === "pending" && "opacity-60")}>
               <div className="flex flex-wrap items-center gap-2">
@@ -164,35 +188,36 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           ))}
 
           {/* Results: Companies, People, Emails */}
-          {(found.length > 0 || people.length > 0 || drafts.length > 0) && ((): React.ReactNode => { const phones = found.filter((l) => l.phone).map((l) => ({ l, e: toE164(l.phone!) })).filter((x): x is { l: typeof found[number]; e: string } => Boolean(x.e)); return (
-            <Card id="results" className="scroll-mt-4">
+          {(found.length > 0 || people.length > 0 || drafts.length > 0) && ((): React.ReactNode => { const phones = whatsappDrafts; return (
+            <Card id="results" className={cn("scroll-mt-4", !running && "order-first")}>
               <div className="flex gap-1 border-b border-line p-2">
-                {([["companies", "Companies", Building2, found.length], ["people", "People", Users, people.length], ["emails", "Emails", Mail, drafts.length], ["phones", "Phones (WhatsApp)", MessageCircle, phones.length]] as const).map(([k, label, I, n]) => (
+                {([["companies", "Companies", Building2, found.length], ["people", "People", Users, people.length], ["emails", "Emails", Mail, drafts.length], ["phones", "WhatsApp", MessageCircle, phones.length]] as const).map(([k, label, I, n]) => (
                   <a key={k} href={tabHref(k)} className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm", tab === k ? "bg-raised font-medium" : "text-muted hover:bg-raised/60")}><I className="h-4 w-4" />{label}<span className="text-xs text-muted">{n}</span></a>
                 ))}
               </div>
+              {tab === "companies" && guest && <LockedCountryFilter country={found[0] ? countryOf(found[0]) : ""} />}
+              {tab === "companies" && !guest && countries.length > 0 && (
+                <form method="get" className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 text-sm">
+                  <input type="hidden" name="tab" value="companies" />
+                  <label htmlFor="country" className="text-muted">Country</label>
+                  <select id="country" name="country" defaultValue={country} className="h-10 rounded-lg border border-line bg-raised px-3">
+                    <option value="">All countries</option>
+                    {countries.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <button type="submit" className="h-10 rounded-lg border border-line px-3 hover:border-accent">Apply</button>
+                </form>
+              )}
               {tab === "companies" && guest && <GuestFeed rows={found.map((l) => ({ id: l.id, name: l.name, website: l.website, city: l.city }))} running={running} />}
-              {tab === "companies" && !guest && <ul className="divide-y divide-line">{found.map((l) => (
+              {tab === "companies" && !guest && <ul className="divide-y divide-line">{listed.map((l) => (
                 <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="truncate font-medium">{l.name}</div><div className="truncate text-xs text-muted">{[l.website?.replace(/^https?:\/\//, ""), l.city].filter(Boolean).join(" · ")}</div></div><span className="ml-auto flex items-center gap-2"><Badge>{l.status}</Badge>{(["good", "bad"] as const).map((v) => (<form key={v} action={rateLead}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="verdict" value={v} /><button type="submit" title={v === "good" ? "Good lead" : "Bad lead: never save it again"} aria-label={v === "good" ? "Mark as good lead" : "Mark as bad lead"} className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-raised">{v === "good" ? "Good" : "Bad"}</button></form>))}</span></li>
               ))}</ul>}
-              {tab === "phones" && <ul className="divide-y divide-line">{phones.length === 0 && <li className="p-4 text-sm text-muted">No phone numbers found yet.</li>}{phones.map(({ l, e }, pi) => { const hidden = guest && tierOf(pi) !== "open"; const wa = canHaveWhatsApp(e); return (
-                <li key={l.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className={cn("truncate font-medium", hidden && "blur-[3px] select-none")}>{hidden ? maskText(l.name) : l.name}</div><div className="truncate text-xs text-muted">{l.city}</div></div><span className={cn("ml-auto tabular-nums", hidden && "blur-[3px] select-none")}>{hidden ? "+91 ••••• •••••" : prettyPhone(e)}</span><span className={cn("rounded-full px-2 py-0.5 text-xs", wa ? "bg-ok/15 text-ok" : "bg-raised text-muted")}>{wa ? "WhatsApp" : "Landline"}</span></li>
-              ); })}</ul>}
+              {tab === "phones" && <Outreach items={whatsappDrafts} channel="whatsapp" wallet={wallet} />}
               {tab === "people" && <ul className="divide-y divide-line">{people.map(({ c, l }, pi) => guest && tierOf(pi) !== "open" ? (
                 <li key={c.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="font-medium">{tierOf(pi) === "locked" ? "••••••••" : maskText(c.fullName)}</div><div className="truncate text-xs text-muted">{tierOf(pi) === "locked" ? "••••••••" : maskText(l.name)}</div></div></li>
               ) : (
                 <li key={c.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0"><div className="font-medium">{c.fullName}</div><div className="truncate text-xs text-muted">{c.title ? `${c.title}, ` : ""}{l.name}</div></div><span className="ml-auto"><EmailStatus s={c.emailStatus} /></span></li>
               ))}</ul>}
-              {tab === "emails" && <div className="divide-y divide-line">{drafts.map(({ cl, c, l }, di) => {
-                const m = seqOf.get(cl.id);
-                if (guest && tierOf(di) !== "open") return <div key={cl.id} className="p-4 text-sm text-muted blur-[3px] select-none" aria-hidden>{maskText(c.fullName)} · {maskEmail(c.email)} · Subject hidden</div>;
-                return (
-                  <details key={cl.id} className="group p-4">
-                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm"><span className="font-medium">{c.fullName}</span><span className="text-muted">{c.title ? `${c.title}, ` : ""}{l.name}</span><span className="ml-auto"><EmailStatus s={c.emailStatus} /></span></summary>
-                    {m && <div className="mt-3 rounded-lg border border-line bg-raised/40 p-4 text-sm"><div className="text-muted">To: {c.email} · Subject: <span className="text-fg">{m.subject}</span></div><pre className="mt-3 whitespace-pre-wrap break-words font-sans leading-relaxed">{m.body}</pre></div>}
-                  </details>
-                );
-              })}</div>}
+              {tab === "emails" && <Outreach items={emailDrafts} channel="email" wallet={wallet} />}
             </Card>
           ); })()}
 
