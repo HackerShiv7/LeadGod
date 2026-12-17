@@ -72,7 +72,6 @@ export async function osmLadder(industry: string, location: string, limit: numbe
   const out: Candidate[] = [];
   const seen = new Set<string>();
   let lastErr: Error | null = null, ok = 0;
-  const take = (list: Candidate[]) => { let n = 0; for (const c of list) if (!seen.has(c.sourceRef) && out.length < limit) { seen.add(c.sourceRef); out.push(c); n++; } return n; };
 
   if (limit >= 20) { // demo searches (small limits) stay on the quick nearest-first path
     // Full search: the city, the whole state and the whole country are searched at the same time, and the state and country are cut into
@@ -107,14 +106,18 @@ export async function osmLadder(industry: string, location: string, limit: numbe
     return all.sort((a, b) => dist(a) - dist(b)).slice(0, limit);
   }
 
-  // Each step gets 25 s and the whole search 70 s, so a busy map server cannot hold a quick search for minutes (a slow answer is still saved for next time).
+  // The quick search still visits every place in turn: the city fills the first share, then the state and the country add more.
+  // Each step gets 25 s and the whole search 70 s, so a busy map server cannot hold it for minutes (a slow answer is still saved for next time).
   const stop = Date.now() + 70_000;
-  for (const r of rungs) {
-    if (out.length >= limit || Date.now() > stop) break;
+  let cap = 0;
+  for (const r of rungs.filter((x) => x.scope !== "continent")) {
+    if (Date.now() > stop) break;
+    cap += r.scope === "city" ? limit : r.scope === "state" ? 4 : 3;
+    const takeUpTo = (list: Candidate[]) => { let n = 0; for (const c of list) if (!seen.has(c.sourceRef) && out.length < cap) { seen.add(c.sourceRef); out.push(c); n++; } return n; };
     try {
-      const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: limit - out.length + 5, area: r.osm, limitMs: 25_000 });
+      const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: cap - out.length + 5, area: r.osm, limitMs: 25_000 });
       ok++;
-      await note(`Searched ${r.scope} "${r.label}": ${take(list)} business(es)`);
+      await note(`Searched ${r.scope} "${r.label}": ${takeUpTo(list)} business(es)`);
     } catch (e) { lastErr = e as Error; await note(`Searched ${r.scope} "${r.label}": ${(e as Error).message.slice(0, 120)}`); }
   }
   if (!ok && lastErr) throw lastErr;
@@ -174,7 +177,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         found += list.length;
         let newForQuery = 0;
         for (const c of list) {
-          if (small && brief) { const [n] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id)); if (Number(n.n) >= perQuery) break; }
+          if (small && brief) { const [n] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id)); if (Number(n.n) >= perQuery + (q.provider === "osm" ? 7 : 0)) break; }
           const domain = domainOf(c.website);
           const [dupe] = await db.select({ id: schema.discoveredCompanies.id, briefId: schema.discoveredCompanies.briefId, first: schema.discoveredCompanies.firstDiscoveredAt }).from(schema.discoveredCompanies)
             .where(and(eq(schema.discoveredCompanies.companyId, job.companyId), sql`(${schema.discoveredCompanies.source} = ${q.provider} AND ${schema.discoveredCompanies.sourceRef} = ${c.sourceRef}) OR (${domain} IS NOT NULL AND ${schema.discoveredCompanies.domain} = ${domain})`)).limit(1);

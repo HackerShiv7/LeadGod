@@ -24,6 +24,9 @@ export const placeFromText = (t: string) => {
   const m = t.match(US_ADDR) ?? t.match(INTL_ADDR);
   return m ? `${tidy(m[1])}, ${m[2].length === 2 ? m[2] : tidy(m[2])}` : "";
 };
+// A title like "Tally Software in Coimbatore" names the city without giving a formatted address.
+const IN_CITIES = /\b(Coimbatore|Chennai|Bengaluru|Bangalore|Mumbai|Delhi|Gurugram|Gurgaon|Noida|Hyderabad|Pune|Kolkata|Ahmedabad|Surat|Jaipur|Lucknow|Kochi|Cochin|Madurai|Tiruchirappalli|Trichy|Salem|Tiruppur|Erode|Mysuru|Mysore|Mangaluru|Mangalore|Visakhapatnam|Vijayawada|Indore|Bhopal|Nagpur|Nashik|Vadodara|Rajkot|Chandigarh|Ludhiana|Kanpur|Patna|Bhubaneswar|Guwahati|Thiruvananthapuram|Trivandrum|Kozhikode|Thrissur|Puducherry|Pondicherry|Vellore|Hosur)\b/i;
+export const cityInHeadline = (t: string) => { const m = t.match(IN_CITIES); return m ? `${tidy(m[1])}, India` : ""; };
 // Country-code domains give a country, not a city; OpenStreetMap needs a city, so we use the largest one.
 const TLD: Record<string, [string, string]> = {
   uk: ["United Kingdom", "London"], in: ["India", "Bengaluru"], de: ["Germany", "Berlin"], fr: ["France", "Paris"], au: ["Australia", "Sydney"],
@@ -131,7 +134,9 @@ export async function readSite(input: string): Promise<SiteRead> {
   if (ldPlace) location = { place: ldPlace, basis: "structured data on your site" };
   else {
     const t = all.map((x) => placeFromText(x.fullText)).find(Boolean);
+    const city = t ? "" : cityInHeadline(`${h.title} ${description}`);
     if (t) location = { place: t, basis: "address on your site" };
+    else if (city) location = { place: city, basis: "city named in your page title or description" };
     else {
       const tld = domain.split(".").pop() ?? "";
       const c = TLD[tld];

@@ -1,3 +1,4 @@
+import { geoapifyCategories } from "@/lib/discovery/geoapify";
 import { friendlyError } from "@/lib/core/friendly-error";
 import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
@@ -209,16 +210,19 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
       await setSearch({ data: { segments: results, provider } });
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
-      const sources: ("overture" | "osm" | "wikidata" | "serper" | "geoapify")[] = [...(features.geoapify() && tier === "paid" ? ["geoapify" as const] : []), ...(features.webSearch() && tier === "paid" ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
+      const sources: ("overture" | "osm" | "wikidata" | "serper" | "geoapify")[] = [...(features.geoapify() && geoapifyCategories(seg.industry).length ? ["geoapify" as const] : []), ...(features.webSearch() && tier === "paid" ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
       let okSources = 0;
-      await Promise.all(sources.map(async (prov) => {
+      const runSource = async (prov: (typeof sources)[number]) => {
         try {
           const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: brief.id, kind: "brief", provider: prov, actor });
           await executeJob(job.id);
           okSources++;
         } catch (e) { errs.push(`${prov}: ${(e as Error).message.slice(0, 120)}`); }
-      }));
+      };
+      await Promise.all(sources.map(runSource));
+      // The free map servers are often down. If they gave this audience nothing, ask Google Maps (through Serper) rather than show an empty result.
+      if (tier !== "paid" && features.webSearch() && !(await countFor(brief.id)).found) await runSource("serper");
       if (!okSources) {
         await db.update(schema.leadBriefs).set({ status: "failed" }).where(eq(schema.leadBriefs.id, brief.id));
         upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });

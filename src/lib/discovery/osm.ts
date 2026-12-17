@@ -21,7 +21,13 @@ export const OSM_TAGS: [RegExp, string, string][] = [
   [/hotel/i, "tourism", "hotel"], [/photograph/i, "craft", "photographer"], [/florist/i, "shop", "florist"],
   [/bakery/i, "shop", "bakery"], [/optic|optometr/i, "shop", "optician"], [/school|tutor/i, "amenity", "school"],
   [/daycare|nursery|child care/i, "amenity", "kindergarten"], [/cleaning|laundry/i, "shop", "laundry"],
-  [/marketing|advertis/i, "office", "advertising_agency"], [/it\b|software|tech/i, "office", "it"],
+  [/marketing|advertis/i, "office", "advertising_agency"],
+  // The broad audiences an AI plan often names.
+  [/retail|\bstores?\b|\bshops?\b/i, "shop", "supermarket"], [/retail|\bstores?\b|\bshops?\b/i, "shop", "electronics"], [/retail|\bstores?\b|\bshops?\b/i, "shop", "hardware"],
+  [/trading|trader|wholesal|distribut/i, "shop", "wholesale"], [/trading|trader|wholesal|distribut/i, "shop", "trade"],
+  [/manufactur|factor(y|ies)|industrial/i, "man_made", "works"], [/manufactur|factor(y|ies)|industrial|trading|trader|distribut/i, "office", "company"],
+  [/professional services?|consult/i, "office", "consulting"], [/professional services?/i, "office", "accountant"],
+  [/small (business|compan)|\bsmes?\b|\bmsmes?\b|\bstartups?\b/i, "office", "company"], [/it\b|software|tech/i, "office", "it"],
 ];
 
 export function tagsForIndustry(text: string): { key: string; value: string }[] {

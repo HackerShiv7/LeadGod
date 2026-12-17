@@ -66,6 +66,9 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     .where(inArray(CL.campaignId, campaignIds)).limit(20) : [];
   const seqs = drafts.length ? await db.select().from(schema.emailSequences).where(and(inArray(schema.emailSequences.campaignLeadId, drafts.map((d) => d.cl.id)), eq(schema.emailSequences.step, 0))) : [];
   const seqOf = new Map(seqs.map((s) => [s.campaignLeadId, s]));
+  // What the searches are doing right now, newest first, so a long step never looks frozen.
+  const jobs = running && briefIds.length ? await db.select({ log: schema.discoveryJobs.log }).from(schema.discoveryJobs).where(inArray(schema.discoveryJobs.briefId, briefIds)) : [];
+  const activityLines = jobs.flatMap((j) => j.log ?? []).filter((x) => !/^Planned |failed|No OpenStreetMap/i.test(x)).sort((a, b) => b.localeCompare(a)).slice(0, 8);
   const tabHref = (t: string) => `/app/pipeline?tab=${t}#results`;
 
   return (
@@ -142,6 +145,15 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                     );
                   })}
                   <p className="text-xs text-muted">Found by searching your keywords on the web, nearest first. Check each one before relying on it.</p>
+                </div>
+              )}
+              {s.key === "prospects" && running && s.status !== "pending" && (
+                <div className="mt-4 rounded-xl border border-line bg-raised/40 p-3" role="status" aria-live="polite">
+                  <div className="flex items-center gap-2 text-sm font-medium"><Loader2 className="h-4 w-4 animate-spin text-accent" />Collecting public data · {segs.reduce((n, x) => n + x.found, 0) || found.length} businesses so far</div>
+                  <ul className="mt-2 space-y-1 text-xs text-muted">
+                    {activityLines.map((line) => <li key={line} className="truncate">{line.replace(/^\d\d:\d\d:\d\d /, "")}</li>)}
+                    {found.slice(-5).reverse().map((l, li) => <li key={l.id} className="truncate">Found {guest && tierOf(li) !== "open" ? maskText(l.name) : l.name}{l.city ? ` · ${l.city}` : ""}{l.website ? " · website" : ""}{l.phone ? " · phone" : ""}</li>)}
+                  </ul>
                 </div>
               )}
               {s.key === "campaign" && campaigns.length > 0 && <CampaignCards list={campaigns} />}

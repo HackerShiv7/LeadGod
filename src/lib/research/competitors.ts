@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { aiEnabled, generateJson, untrusted } from "@/lib/ai/provider";
 import { placeLadder, type Rung } from "@/lib/discovery/geo";
-import { webSearch, type WebHit } from "@/lib/discovery/websearch";
+import { mapsSearch, webSearch, type WebHit } from "@/lib/discovery/websearch";
 import { searchExa } from "@/lib/discovery/exa";
 import { features } from "@/lib/core/env";
 import { domainOf } from "@/lib/utils";
@@ -25,10 +25,13 @@ const keepSchema = z.object({ keep: z.array(z.string()).max(40) });
 
 /**
  * Companies do not name their competitors on their own site, so ask Google instead: the seller's keywords, searched
- * in the seller's city first, then its state, then its country, until 20 are found. Needs a web search key.
+ * in the seller's city first (Google results and Maps). The state, then the country, are searched only while fewer than
+ * 8 are kept, with a few spare for the relevance filter. At most 20 are shown. Needs a web search key.
  */
 export async function findCompetitors(opts: { keywords: string[]; location: string; ownDomain: string; sellerSummary: string; target?: number }): Promise<CompetitorSearch> {
   const target = opts.target ?? 20;
+  // Widen only until this many raw results: 8 to show, plus some the relevance filter will drop.
+  const enough = Math.min(12, target);
   const kws = opts.keywords.map((k) => k.trim()).filter(Boolean).slice(0, 3);
   if (!kws.length) return { competitors: [], perPlace: [], queries: 0, exaSearches: 0, source: "none", note: "No keywords to search with." };
   let rungs: Rung[] = [];
@@ -52,7 +55,7 @@ export async function findCompetitors(opts: { keywords: string[]; location: stri
     return n;
   };
   for (const r of rungs) {
-    if (found.size >= target || Date.now() > deadline) break;
+    if (found.size >= enough || Date.now() > deadline) break;
     let added = 0;
     if (googleOk) {
       // The keywords are searched at the same time, so one rung costs one wait instead of three.
@@ -61,6 +64,12 @@ export async function findCompetitors(opts: { keywords: string[]; location: stri
       for (const x of runs) {
         if (x.status === "fulfilled") added += take(x.value, r);
         else { googleOk = false; googleError ||= (x.reason as Error).message; }
+      }
+      // In the city, Google Maps also lists local firms that rank too low for the ordinary results.
+      if (r.scope === "city" && found.size < enough) {
+        const maps = await Promise.allSettled(kws.map((k) => mapsSearch(`${k} in ${r.label}`, { num: 20, country: r.countryCode })));
+        queries += kws.length;
+        for (const x of maps) if (x.status === "fulfilled") added += take(x.value.flatMap((p) => (p.website ? [{ title: p.name, url: p.website, snippet: p.category ?? "" }] : [])), r);
       }
       // One bad answer is not worth abandoning Google for if the others worked.
       if (!googleError || found.size > 0) googleOk = true;

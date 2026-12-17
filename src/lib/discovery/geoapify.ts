@@ -9,7 +9,11 @@ export const GEOAPIFY_CATEGORIES: [RegExp, string][] = [
   [/restaurant|dining/i, "catering.restaurant"], [/cafe|coffee/i, "catering.cafe"], [/hotel/i, "accommodation.hotel"],
   [/gym|fitness|yoga/i, "sport.fitness"], [/lawyer|law firm|advocate/i, "office.lawyer"], [/account|tax|audit/i, "office.accountant"],
   [/real estate|estate agent|realtor/i, "office.estate_agent"], [/insurance/i, "office.insurance"], [/architect/i, "office.architect"],
-  [/salon|hair|beauty|spa\b/i, "service.beauty"], [/car repair|garage|mechanic/i, "service.vehicle"], [/software|it\b|tech/i, "office.it"],
+  [/salon|hair|beauty|spa\b/i, "service.beauty"],
+  [/retail|\bstores?\b|\bshops?\b/i, "commercial.supermarket"], [/retail|\bstores?\b|\bshops?\b/i, "commercial.elektronics"], [/retail|\bstores?\b|\bshops?\b/i, "commercial.houseware_and_hardware"],
+  [/trading|trader|wholesal|distribut/i, "commercial.trade"], [/manufactur|factor(y|ies)|industrial/i, "production.factory"],
+  [/manufactur|trading|trader|distribut|small (business|compan)|\bsmes?\b|\bmsmes?\b|\bstartups?\b/i, "office.company"],
+  [/professional services?|consult/i, "office.consulting"], [/professional services?/i, "office.accountant"], [/car repair|garage|mechanic/i, "service.vehicle"], [/software|it\b|tech/i, "office.it"],
 ];
 export const geoapifyCategories = (industry: string) => [...new Set(GEOAPIFY_CATEGORIES.filter(([re]) => re.test(industry)).map(([, c]) => c))].slice(0, 3);
 
