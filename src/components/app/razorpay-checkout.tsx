@@ -1,4 +1,5 @@
 "use client";
+import { reloadForCheckout } from "@/lib/billing/needs-reload";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -8,6 +9,7 @@ declare global { interface Window { Razorpay?: new (o: Record<string, unknown>) 
 export function RazorpayCheckout({ keyId, orderId, amountPaise, email, phone, callbackUrl, back }: { keyId: string; orderId: string; amountPaise: number; email: string; phone: string; callbackUrl: string; back: string }) {
   const [err, setErr] = useState("");
   useEffect(() => {
+    if (reloadForCheckout()) return;
     const go = () => {
       try {
         const rz = new window.Razorpay!({ key: keyId, amount: amountPaise, currency: "INR", order_id: orderId, name: "LeadGod", description: "Prepaid balance", prefill: { email, contact: phone }, theme: { color: "#7c6cf0" }, callback_url: callbackUrl, redirect: true, modal: { ondismiss: () => { window.location.href = back; } } });

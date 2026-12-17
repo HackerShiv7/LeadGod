@@ -22,7 +22,7 @@ import { DemoLinkButton } from "@/components/app/demo-link-button";
 import { rateLead } from "../actions/feedback";
 import { LiveTotals } from "@/components/app/live-totals";
 import { GuestFeed } from "@/components/app/guest-feed";
-import { maskEmail, maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
+import { maskText, PREVIEW, tierOf } from "@/lib/app/preview-gate";
 import { canHaveWhatsApp, prettyPhone, toE164 } from "@/lib/whatsapp/phone";
 import { CampaignCards, type CampaignCard } from "@/components/app/campaign-cards";
 

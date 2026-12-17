@@ -1,4 +1,5 @@
 "use client";
+import { reloadForCheckout } from "@/lib/billing/needs-reload";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -8,6 +9,7 @@ declare global { interface Window { Cashfree?: (o: { mode: "sandbox" | "producti
 export function CashfreeCheckout({ sessionId, mode }: { sessionId: string; mode: "sandbox" | "production" }) {
   const [err, setErr] = useState("");
   useEffect(() => {
+    if (reloadForCheckout()) return;
     const go = () => {
       try { void window.Cashfree!({ mode }).checkout({ paymentSessionId: sessionId, redirectTarget: "_self" }); }
       catch { setErr("Could not open the payment page. Reload and try again."); }
