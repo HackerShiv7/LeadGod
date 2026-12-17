@@ -210,7 +210,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: 0, qualified: 0 });
       await setSearch({ data: { segments: results, provider } });
       // Two free public databases per segment: OpenStreetMap (every local business) and Wikidata (larger institutions).
-      const sources: ("overture" | "osm" | "wikidata" | "serper" | "geoapify")[] = [...(features.geoapify() && geoapifyCategories(seg.industry).length ? ["geoapify" as const] : []), ...(features.webSearch() && tier === "paid" ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
+      const sources: ("overture" | "osm" | "wikidata" | "serper" | "geoapify" | "google_places")[] = [...(features.geoapify() && geoapifyCategories(seg.industry).length ? ["geoapify" as const] : []), ...(features.webSearch() && tier === "paid" ? ["serper" as const] : []), ...(!isGuest && overtureSupports(seg.industry) ? ["overture" as const] : []), ...(osmSupports(seg.industry) ? ["osm" as const] : []), ...(wikidataSupports(seg.industry) ? ["wikidata" as const] : [])];
       const errs: string[] = [];
       let okSources = 0;
       const runSource = async (prov: (typeof sources)[number]) => {
@@ -220,7 +220,9 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
           okSources++;
         } catch (e) { errs.push(`${prov}: ${(e as Error).message.slice(0, 120)}`); }
       };
-      await Promise.all(sources.map(runSource));
+      // Google Places is the main source. The others run when it gives too little (or its free allowance is used up); paid searches use all of them.
+      if (features.googlePlaces()) await runSource("google_places");
+      if (tier === "paid" || (await countFor(brief.id)).found < brief.dailyLeadTarget) await Promise.all(sources.map(runSource));
       // The free map servers are often down. If they gave this audience nothing, ask Google Maps (through Serper) rather than show an empty result.
       if (tier !== "paid" && features.webSearch() && !(await countFor(brief.id)).found) await runSource("serper");
       if (!okSources) {

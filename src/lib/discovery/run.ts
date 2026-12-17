@@ -3,6 +3,7 @@ import { overtureLadder } from "./overture";
 import { learned } from "@/lib/learning/feedback";
 import { serperLadder } from "./serper";
 import { geoapifyLadder } from "./geoapify";
+import { googlePlacesLadder } from "./google-places";
 import { keepRelevant } from "./relevance";
 import { db, schema } from "@/lib/db";
 import { activity, audit, recordUsage } from "@/lib/core/log";
@@ -24,7 +25,7 @@ const PER_QUERY = 40;
 /** Exa charges more past 25 results per search, so web searches stay at 25. */
 const EXA_PER_QUERY = 25;
 
-export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : p === "overture" ? features.scraper() : p === "serper" ? features.webSearch() : p === "geoapify" ? features.geoapify() : true);
+export const providerAvailable = (p: Provider) => (p === "exa" ? features.exa() : p === "overture" ? features.scraper() : p === "serper" ? features.webSearch() : p === "geoapify" ? features.geoapify() : p === "google_places" ? features.googlePlaces() : true);
 
 /** Create a job and its planned queries. Paid providers wait for approval. */
 export async function createDiscoveryJob(opts: {
@@ -162,6 +163,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         if (q.provider === "osm") list = await cap(osmLadder(industry, location, perQuery, (s) => push(jobId, s)));
         else if (q.provider === "overture") list = await cap(overtureLadder(industry, location, perQuery, (s) => push(jobId, s)));
         else if (q.provider === "serper") list = await cap(serperLadder(industry, location, perQuery, (s) => push(jobId, s)));
+        else if (q.provider === "google_places") list = await cap(googlePlacesLadder(ws, industry, location, Math.max(perQuery, 20), (s) => push(jobId, s)));
         else if (q.provider === "geoapify") list = await cap(geoapifyLadder(industry, location, perQuery, (s) => push(jobId, s)));
         else if (q.provider === "wikidata") list = await cap(searchWikidata({ industry, location, limit: perQuery }));
         else if (q.provider === "exa") { list = await cap(searchExa(q.query, EXA_PER_QUERY)); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }

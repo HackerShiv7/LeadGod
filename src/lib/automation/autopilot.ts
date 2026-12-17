@@ -43,7 +43,7 @@ export async function runAutopilot(companyId: string, opts: { force?: boolean } 
       const targets = briefs.length ? briefs : [undefined];
       for (const brief of targets) {
         if (brief) await db.update(schema.leadBriefs).set({ dailyLeadTarget: Math.max(7, Math.ceil(limit / targets.length)) }).where(eq(schema.leadBriefs.id, brief.id));
-        const providers = ["osm", ...(brief && wikidataSupports(brief.targetIndustry) ? ["wikidata"] : []), ...(tier === "paid" && features.webSearch() ? ["serper"] : []), ...(tier === "paid" && features.geoapify() ? ["geoapify"] : [])] as ("osm" | "wikidata" | "serper" | "geoapify")[];
+        const providers = [...(features.googlePlaces() ? ["google_places"] : []), "osm", ...(brief && wikidataSupports(brief.targetIndustry) ? ["wikidata"] : []), ...(tier === "paid" && features.webSearch() ? ["serper"] : []), ...(tier === "paid" && features.geoapify() ? ["geoapify"] : [])] as ("osm" | "wikidata" | "serper" | "geoapify" | "google_places")[];
         for (const provider of providers) {
           const kind = brief ? "brief" : "exploration";
           const job = await createDiscoveryJob({ workspaceId: ws, companyId, briefId: brief?.id, kind, provider: provider as never, actor });

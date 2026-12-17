@@ -56,7 +56,7 @@ export async function processLead(leadId: string) {
   if (lead.isDemo) return processDemoLead(lead, minFit);
   // A listing without a website: look for the company's own site first, then fall back to public databases, LinkedIn results and social posts.
   if (!lead.website) {
-    const site = (await tierOf(ws)) === "paid" ? await findWebsite(lead.name, lead.city ?? lead.region) : null;
+    const site = lead.source === "google_places" || (await tierOf(ws)) === "paid" ? await findWebsite(lead.name, lead.city ?? lead.region) : null;
     if (site) {
       const dom = domainOf(site);
       await db.update(schema.discoveredCompanies).set({ website: site, domain: dom }).where(eq(schema.discoveredCompanies.id, leadId));
