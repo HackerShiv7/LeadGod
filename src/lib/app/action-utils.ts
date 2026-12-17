@@ -1,3 +1,4 @@
+import { localPath } from "@/lib/core/input-guard";
 import "server-only";
 import { redirect } from "next/navigation";
 import { appContext } from "./context";
@@ -12,6 +13,7 @@ export function back(path: string, kind: "ok" | "err", msg: string): never {
 /** Run an action body; convert thrown errors to a flash message. Framework redirects pass through. */
 export async function run(path: string, fn: (ctx: Awaited<ReturnType<typeof appContext>>) => Promise<{ msg: string; to?: string } | void>): Promise<void> {
   const ctx = await appContext();
+  path = localPath(path);
   let result: { msg: string; to?: string } | void;
   try {
     result = await fn(ctx);

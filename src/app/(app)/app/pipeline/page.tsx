@@ -155,7 +155,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                         <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{scope === "city" ? "In your city" : scope === "state" ? "In your state" : "In your country"}: {list[0].place} · {list.length}</div>
                         <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                           {list.map((c) => (
-                            <li key={c.domain}>
+                            <li key={c.domain} className="min-w-0">
                               <a href={c.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl border border-line bg-raised/40 p-3 text-sm transition hover:border-accent/60 hover:bg-raised">
                                 <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent/15 text-sm font-semibold text-accent">{c.name.charAt(0).toUpperCase()}</span>
                                 <span className="min-w-0"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-xs text-muted">{c.domain}</span></span>

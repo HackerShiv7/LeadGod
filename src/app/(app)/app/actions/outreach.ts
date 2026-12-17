@@ -1,4 +1,5 @@
 "use server";
+import { assertMailServer, validTimezone } from "@/lib/core/input-guard";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db, schema } from "@/lib/db";
@@ -163,8 +164,11 @@ export async function addSmtpMailbox(fd: FormData) {
     const creds: SmtpCreds = { kind: "smtp", host: str(fd, "host"), port: num(fd, "port", 587), secure: str(fd, "secure") === "on", user: str(fd, "user") || email, pass: String(fd.get("pass") ?? ""),
       ...(str(fd, "imapHost") ? { imap: { host: str(fd, "imapHost"), port: num(fd, "imapPort", 993), secure: true } } : {}) };
     if (!creds.host || !creds.pass) throw new Error("SMTP host and password are required.");
+    await assertMailServer(creds.host, creds.port, "smtp");
+    if (creds.imap) await assertMailServer(creds.imap.host, creds.imap.port, "imap");
+    const timezone = validTimezone(str(fd, "timezone") || "America/New_York");
     try { await testSmtp(creds); } catch (e) { throw new Error(`Couldn't connect to the SMTP server: ${(e as Error).message}`); }
-    await db.insert(schema.emailAccounts).values({ workspaceId: ws, provider: "smtp", email, displayName: str(fd, "displayName"), credentialsEnc: encryptJson(creds), dailyLimit: num(fd, "dailyLimit", 30), timezone: str(fd, "timezone") || "America/New_York" })
+    await db.insert(schema.emailAccounts).values({ workspaceId: ws, provider: "smtp", email, displayName: str(fd, "displayName"), credentialsEnc: encryptJson(creds), dailyLimit: Math.max(1, Math.min(2000, num(fd, "dailyLimit", 30))), timezone })
       .onConflictDoUpdate({ target: [schema.emailAccounts.workspaceId, schema.emailAccounts.email], set: { credentialsEnc: encryptJson(creds), status: "active", lastError: null } });
     await audit(ws, { type: "user", id: session.user.id }, "mailbox.added", null, { provider: "smtp", email });
     return { msg: "SMTP mailbox connected and verified. Credentials are stored encrypted." };
@@ -175,7 +179,7 @@ export async function updateMailbox(fd: FormData) {
   return run("/app/integrations", async ({ ws }) => {
     await db.update(schema.emailAccounts).set({
       dailyLimit: Math.max(1, Math.min(2000, num(fd, "dailyLimit", 30))), hourlyLimit: Math.max(1, Math.min(500, num(fd, "hourlyLimit", 10))),
-      officeHoursStart: str(fd, "start") || "09:00", officeHoursEnd: str(fd, "end") || "17:00", timezone: str(fd, "timezone") || "America/New_York",
+      officeHoursStart: str(fd, "start") || "09:00", officeHoursEnd: str(fd, "end") || "17:00", timezone: validTimezone(str(fd, "timezone") || "America/New_York"),
       sendDays: fd.getAll("days").map(Number).filter((n) => n >= 0 && n <= 6), displayName: str(fd, "displayName"),
     }).where(and(eq(schema.emailAccounts.id, str(fd, "id")), eq(schema.emailAccounts.workspaceId, ws)));
     return { msg: "Mailbox limits saved." };
