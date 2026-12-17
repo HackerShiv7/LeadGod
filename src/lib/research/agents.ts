@@ -1,3 +1,4 @@
+import { reuseDemoScan } from "./demo-cache";
 import { geoapifyCategories } from "@/lib/discovery/geoapify";
 import { friendlyError } from "@/lib/core/friendly-error";
 import { and, desc, eq, gt, inArray, lt, sql, gte } from "drizzle-orm";
@@ -83,6 +84,8 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
   const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, companyId));
   const [profile] = await db.select().from(schema.companyProfiles).where(eq(schema.companyProfiles.companyId, companyId));
   if (!company || !profile) { await save("failed"); return; }
+  // The same website scanned again as a demo is served from the earlier result. Any problem falls back to a real search.
+  if (isGuest && attempt === 0 && (await reuseDemoScan(run).catch((e) => { console.error("[demo-cache]", (e as Error).message); return false; }))) return;
   const { bookingUrl, industry: wanted } = run.input;
 
   let i = 0;

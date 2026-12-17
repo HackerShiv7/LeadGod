@@ -1,3 +1,4 @@
+import { shortOffer } from "./offer";
 import { z } from "zod";
 import { aiEnabled, generateJson, untrusted } from "@/lib/ai/provider";
 
@@ -55,15 +56,16 @@ export async function writeSequence(input: CopyInput): Promise<CopyResult> {
 
 /** Deterministic fallback. Uses only supplied facts, and is labeled as a template (not AI) in the UI. */
 export function templateSequence(i: CopyInput, delays: number[]): Step[] {
-  const sig = i.signals[0];
+  // A missing widget on their website is a note for us, not an opening line: only things they actually have or do are mentioned.
+  const sig = i.signals.find((s) => !/^(DEMO DATA: )?(no|missing)\b/i.test(s.evidence));
   const name = i.contact.firstName || "there";
   const sender = i.seller.senderName.split(" ")[0] || i.seller.name;
   const hasOffer = !!(i.seller.products || i.seller.description).trim();
-  const offer = (i.seller.products || i.seller.description || "").split(/[.\n]/)[0].trim();
+  const offer = shortOffer(i.seller.products || i.seller.description || "");
   const lc = offer.charAt(0).toLowerCase() + offer.slice(1);
   const offerPhrase = /^(we\s+)?(help|provide|build|make|offer|sell|run|create|design|deliver|supply)/i.test(lc) ? `we ${lc.replace(/^we\s+/i, "")}` : `we offer ${lc}`;
   const obs = sig ? `I noticed ${i.lead.name}'s site: ${sig.evidence.replace(/^DEMO DATA: /, "").replace(/\.$/, "")}.` : `I came across ${i.lead.name} and thought this might be relevant.`;
-  const usp = i.seller.usps.split(/[.\n]/)[0].trim();
+  const usp = shortOffer(i.seller.usps);
   const pain = i.seller.painPoints.split(/[.\n]/)[0].trim();
   const about = hasOffer ? `At ${i.seller.name}, ${offerPhrase}.` : `I am writing from ${i.seller.name}.`;
   const hi = name.length > 1 ? name : "there";
