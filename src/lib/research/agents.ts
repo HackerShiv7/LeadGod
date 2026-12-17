@@ -1,6 +1,6 @@
 import { geoapifyCategories } from "@/lib/discovery/geoapify";
 import { friendlyError } from "@/lib/core/friendly-error";
-import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, sql, gte } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { AgentStep } from "@/lib/db/schema";
 import { aiEnabled } from "@/lib/ai/provider";
@@ -197,8 +197,10 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       }).returning();
       return brief;
     };
+    // An account's search counts, lists and drafts only businesses it has never been shown before.
+    const fresh_ = isGuest ? undefined : gte(schema.discoveredCompanies.firstDiscoveredAt, run.createdAt);
     const countFor = async (briefId: string) => {
-      const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, briefId));
+      const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(and(eq(schema.discoveredCompanies.briefId, briefId), fresh_));
       return { found: Number(c.total), qualified: Number(c.q) };
     };
     let done = 0;
@@ -231,7 +233,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
         await setSearch({ detail: `${seg.name}: ${errs.join("; ")}` });
         return;
       }
-      const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id));
+      const [c] = await db.select({ total: sql<number>`count(*)`, q: sql<number>`coalesce(sum(case when ${schema.discoveredCompanies.status}='qualified' then 1 else 0 end),0)` }).from(schema.discoveredCompanies).where(and(eq(schema.discoveredCompanies.briefId, brief.id), fresh_));
       upsert({ name: seg.name, industry: seg.industry, briefId: brief.id, found: Number(c.total), qualified: Number(c.q) });
       done++;
       await setSearch({ detail: `${done} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
@@ -293,7 +295,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
     const totalFound = results.reduce((n, x) => n + x.found, 0);
     await set(3, {
       status: totalFound ? "done" : "skipped", by: "public-web", data: { segments: results, provider },
-      detail: totalFound ? `Found ${totalFound} real organisation(s) in public map and web listings (OpenStreetMap, Wikidata, Google results${isGuest ? "" : ", Overture Maps"})${webNote.startsWith("Web search added") ? " and the web" : ""}. Each website was read live for buying signals. ${webNote}`.trim() : "No businesses were found for these segments in this place. Try a larger city under Adjust.",
+      detail: totalFound ? `Found ${totalFound} real organisation(s) in public map and web listings (OpenStreetMap, Wikidata, Google results${isGuest ? "" : ", Overture Maps"})${webNote.startsWith("Web search added") ? " and the web" : ""}. Each website was read live for buying signals. ${webNote}`.trim() : isGuest ? "No businesses were found for these segments in this place. Try a larger city under Adjust." : "No new businesses could be found for these keywords. Change your keywords to search again.",
       items: results.map((x) => `${x.name}: ${x.found} found, ${x.qualified} qualified`),
     });
 
@@ -320,7 +322,7 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       const camp = await ensureDraftCampaign(ws, companyId, { name: x.name.slice(0, 60), briefId: x.briefId });
       if (cta) await db.update(schema.campaigns).set({ cta }).where(eq(schema.campaigns.id, camp.id));
       const cands = await db.select({ c: schema.contacts }).from(schema.contacts).innerJoin(schema.discoveredCompanies, eq(schema.discoveredCompanies.id, schema.contacts.discoveredCompanyId))
-        .where(and(eq(schema.discoveredCompanies.briefId, x.briefId), eq(schema.discoveredCompanies.status, "qualified"), inArray(schema.contacts.emailStatus, ["VERIFIED", "RISKY"]))).orderBy(sql`case when ${schema.contacts.emailStatus} = 'VERIFIED' then 0 else 1 end`, desc(schema.contacts.fitScore)).limit(5);
+        .where(and(eq(schema.discoveredCompanies.briefId, x.briefId), fresh_, eq(schema.discoveredCompanies.status, "qualified"), inArray(schema.contacts.emailStatus, ["VERIFIED", "RISKY"]))).orderBy(sql`case when ${schema.contacts.emailStatus} = 'VERIFIED' then 0 else 1 end`, desc(schema.contacts.fitScore)).limit(5);
       let n = 0;
       await mapPool(cands, 3, async ({ c }) => { await addContactToCampaign(ws, camp.id, c.id, "user"); n++; });
       x.campaignId = camp.id; x.drafted = n; drafted += n;

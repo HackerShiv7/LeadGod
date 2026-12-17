@@ -13,7 +13,7 @@ const cleanName = (t: string, h: string) => (t.split(/\s[-|–—:·]\s/)[0] || 
  * Finds organisations through Google results (an official API, never scraped), starting at the place given and widening
  * city → state → country. It complements the map databases: it finds institutions that are missing from them or listed without a website.
  */
-export async function serperLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>): Promise<Candidate[]> {
+export async function serperLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>, known: ReadonlySet<string> = new Set()): Promise<Candidate[]> {
   if (!features.webSearch()) throw new Error("No web search key");
   let labels: { scope: string; label: string }[] = [];
   try { labels = (await placeLadder(location)).filter((r) => r.scope !== "continent").map((r) => ({ scope: r.scope, label: r.label })); } catch { /* use the plain ladder */ }
@@ -29,7 +29,7 @@ export async function serperLadder(industry: string, location: string, limit: nu
       let nm = 0;
       for (const p of places) {
         const key = p.website ? host(p.website) : `cid${p.cid}`;
-        if (!key || seen.has(key) || out.length >= limit) continue;
+        if (!key || seen.has(key) || known.has(`maps/${p.cid}`) || out.length >= limit) continue;
         seen.add(key); nm++;
         out.push({ name: p.name.slice(0, 90), website: p.website ? new URL(p.website).origin : null, phone: p.phone, address: p.address, city: r.scope === "city" ? r.label : null, region: r.scope === "state" ? r.label : null, lat: p.lat, lon: p.lon, industry, description: p.category, sourceRef: `maps/${p.cid}`, sourceUrl: `https://www.google.com/maps?cid=${p.cid}` });
       }
@@ -38,7 +38,7 @@ export async function serperLadder(industry: string, location: string, limit: nu
       let n = 0;
       for (const h of hits) {
         const hh = host(h.url);
-        if (!hh || seen.has(hh) || NOT_A_BUSINESS.test(`${hh}.`) || out.length >= limit) continue;
+        if (!hh || seen.has(hh) || known.has(hh) || NOT_A_BUSINESS.test(`${hh}.`) || out.length >= limit) continue;
         seen.add(hh); n++;
         out.push({ name: cleanName(h.title, hh), website: new URL(h.url).origin, city: r.scope === "city" ? r.label : null, region: r.scope === "state" ? r.label : null, description: h.snippet.slice(0, 240), sourceRef: hh, sourceUrl: h.url, industry });
       }

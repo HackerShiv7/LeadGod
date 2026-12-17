@@ -78,7 +78,7 @@ const toCandidate = (r: Row, industry: string): Candidate & { emails?: string[] 
  * City first (best-scored places), then its state, then its country, until `limit` places are found.
  * Wider boxes are not sorted (sorting would scan the whole box), so they take whatever matches first.
  */
-export async function overtureLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>) {
+export async function overtureLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>, known: ReadonlySet<string> = new Set()) {
   const pattern = overturePattern(industry);
   if (!pattern) throw new Error(`No Overture category known for "${industry}".`);
   let rungs: Rung[] = [];
@@ -94,10 +94,10 @@ export async function overtureLadder(industry: string, location: string, limit: 
       const geo = await geocode(r.scope === "city" ? location : r.label);
       if (!geo) throw new Error(`Could not find "${r.label}"`);
       const [s, w, n, e] = geo.bbox;
-      const rows = await query({ bbox: [w, s, e, n], pattern, limit: limit - out.length + 10, country: r.scope === "country" ? r.countryCode : undefined, ordered: r.scope === "city", min_confidence: 0.4 });
+      const rows = await query({ bbox: [w, s, e, n], pattern, limit: limit - out.length + 10 + Math.min(known.size, 200), country: r.scope === "country" ? r.countryCode : undefined, ordered: r.scope === "city", min_confidence: 0.4 });
       ok++;
       let added = 0;
-      for (const row of rows) if (!seen.has(row.id) && out.length < limit) { seen.add(row.id); out.push(toCandidate(row, industry)); added++; }
+      for (const row of rows) { const c = toCandidate(row, industry); if (!seen.has(row.id) && !known.has(c.sourceRef) && out.length < limit) { seen.add(row.id); out.push(c); added++; } }
       await note(`Overture ${r.scope} "${r.label}": ${added} business(es)`);
     } catch (e) { lastErr = e as Error; await note(`Overture ${r.scope} "${r.label}": ${(e as Error).message.slice(0, 120)}`); }
   }

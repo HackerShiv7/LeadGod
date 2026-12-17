@@ -1,3 +1,4 @@
+import { tierOf } from "@/lib/billing/access";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { overtureLadder } from "./overture";
 import { learned } from "@/lib/learning/feedback";
@@ -66,12 +67,13 @@ export async function approveJob(ws: string, jobId: string, userId: string) {
  * Start at the place asked for and widen city → state → whole country until enough businesses are found.
  * A failure on one step (for example a busy server on a big area) never throws away what was already found.
  */
-export async function osmLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>) {
+export async function osmLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>, known: ReadonlySet<string> = new Set()) {
+  const extra = Math.min(known.size, 200); // ask for more than is already held, so there is something new left over
   let rungs: Rung[] = [];
   try { rungs = await placeLadder(location); } catch { /* fall back to the plain search below */ }
-  if (!rungs.length) return searchOsm({ industry, location, limit });
+  if (!rungs.length) return (await searchOsm({ industry, location, limit: limit + extra })).filter((c) => !known.has(c.sourceRef)).slice(0, limit);
   const out: Candidate[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<string>(known);
   let lastErr: Error | null = null, ok = 0;
 
   if (limit >= 20) { // demo searches (small limits) stay on the quick nearest-first path
@@ -90,7 +92,7 @@ export async function osmLadder(industry: string, location: string, limit: numbe
       if (k > 1 && r.bbox && r.osm) grid(r.bbox, k).forEach((tile, i) => jobs.push({ r, tile, label: `${r.scope} "${r.label}" part ${i + 1}/${k * k}` }));
       else jobs.push({ r, label: `${r.scope} "${r.label}"` });
     }
-    const perShard = Math.max(6, Math.ceil(limit / 2));
+    const perShard = Math.max(6, Math.ceil(limit / 2)) + extra;
     // One more quick query for the 30 km around the place, so the closest businesses are always in the answer.
     const near = await originOf(location).catch(() => null);
     if (near) jobs.unshift({ r: rungs[0], label: `nearby 30 km of "${location}"`, around: { lat: near.lat, lon: near.lon, radiusM: 30_000 } });
@@ -116,7 +118,7 @@ export async function osmLadder(industry: string, location: string, limit: numbe
     cap += r.scope === "city" ? limit : r.scope === "state" ? 4 : 3;
     const takeUpTo = (list: Candidate[]) => { let n = 0; for (const c of list) if (!seen.has(c.sourceRef) && out.length < cap) { seen.add(c.sourceRef); out.push(c); n++; } return n; };
     try {
-      const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: cap - out.length + 5, area: r.osm, limitMs: 25_000 });
+      const list = await searchOsm({ industry, location: r.scope === "city" ? location : r.label, limit: cap - out.length + 5 + extra, area: r.osm, limitMs: 25_000 });
       ok++;
       await note(`Searched ${r.scope} "${r.label}": ${takeUpTo(list)} business(es)`);
     } catch (e) { lastErr = e as Error; await note(`Searched ${r.scope} "${r.label}": ${(e as Error).message.slice(0, 120)}`); }
@@ -159,13 +161,17 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
         let isDemo = false;
         const origin = location ? await originOf(location).catch(() => null) : null;
         const lessons = await learned(ws, job.companyId);
+        // Signed-up users are never given the same business twice: sources skip what is held and keep widening.
+        const account = (await tierOf(ws)) !== "demo";
+        const known = new Set(account ? (await db.select({ r: schema.discoveredCompanies.sourceRef }).from(schema.discoveredCompanies)
+          .where(and(eq(schema.discoveredCompanies.companyId, job.companyId), eq(schema.discoveredCompanies.source, q.provider)))).map((x) => x.r) : []);
         let list;
-        if (q.provider === "osm") list = await cap(osmLadder(industry, location, perQuery, (s) => push(jobId, s)));
-        else if (q.provider === "overture") list = await cap(overtureLadder(industry, location, perQuery, (s) => push(jobId, s)));
-        else if (q.provider === "serper") list = await cap(serperLadder(industry, location, perQuery, (s) => push(jobId, s)));
-        else if (q.provider === "google_places") list = await cap(googlePlacesLadder(ws, industry, location, Math.max(perQuery, 20), (s) => push(jobId, s)));
-        else if (q.provider === "geoapify") list = await cap(geoapifyLadder(industry, location, perQuery, (s) => push(jobId, s)));
-        else if (q.provider === "wikidata") list = await cap(searchWikidata({ industry, location, limit: perQuery }));
+        if (q.provider === "osm") list = await cap(osmLadder(industry, location, perQuery, (s) => push(jobId, s), known));
+        else if (q.provider === "overture") list = await cap(overtureLadder(industry, location, perQuery, (s) => push(jobId, s), known));
+        else if (q.provider === "serper") list = await cap(serperLadder(industry, location, perQuery, (s) => push(jobId, s), known));
+        else if (q.provider === "google_places") list = await cap(googlePlacesLadder(ws, industry, location, Math.max(perQuery, 20), (s) => push(jobId, s), known));
+        else if (q.provider === "geoapify") list = await cap(geoapifyLadder(industry, location, perQuery, (s) => push(jobId, s), known));
+        else if (q.provider === "wikidata") list = await cap(searchWikidata({ industry, location, limit: perQuery + Math.min(known.size, 200) }));
         else if (q.provider === "exa") { list = await cap(searchExa(q.query, EXA_PER_QUERY)); cost += exaCostCents(1); await recordUsage(ws, "exa", "search", exaCostCents(1), 1, jobId); }
         else { list = demoCandidates(industry, location, PER_QUERY, jobId.slice(0, 6)); isDemo = true; }
         // Web results are only as good as the query, so each one is double-checked against the profession before it is saved.
@@ -182,7 +188,7 @@ export async function executeJob(jobId: string, opts: { analyze?: boolean } = {}
           if (small && brief) { const [n] = await db.select({ n: sql<number>`count(*)` }).from(schema.discoveredCompanies).where(eq(schema.discoveredCompanies.briefId, brief.id)); if (Number(n.n) >= perQuery + (q.provider === "osm" ? 7 : 0)) break; }
           const domain = domainOf(c.website);
           const [dupe] = await db.select({ id: schema.discoveredCompanies.id, briefId: schema.discoveredCompanies.briefId, first: schema.discoveredCompanies.firstDiscoveredAt }).from(schema.discoveredCompanies)
-            .where(and(eq(schema.discoveredCompanies.companyId, job.companyId), sql`(${schema.discoveredCompanies.source} = ${q.provider} AND ${schema.discoveredCompanies.sourceRef} = ${c.sourceRef}) OR (${domain} IS NOT NULL AND ${schema.discoveredCompanies.domain} = ${domain})`)).limit(1);
+            .where(and(eq(schema.discoveredCompanies.companyId, job.companyId), sql`((${schema.discoveredCompanies.source} = ${q.provider} AND ${schema.discoveredCompanies.sourceRef} = ${c.sourceRef}) OR (${domain} IS NOT NULL AND ${schema.discoveredCompanies.domain} = ${domain}) OR (${account ? 1 : 0} = 1 AND lower(${schema.discoveredCompanies.name}) = lower(${c.name})))`)).limit(1);
           if (dupe) {
             // A lead from an earlier run (new audiences, same company) moves to this brief, so a re-run shows its results; it is already analysed.
             const old = brief && dupe.briefId !== brief.id && dupe.first && Date.now() - dupe.first.getTime() > 15 * 60_000;

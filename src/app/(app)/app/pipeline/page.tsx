@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import Link from "next/link";
+import { and, asc, desc, eq, inArray, sql, gte } from "drizzle-orm";
 import { Building2, CheckCircle2, Circle, Loader2, Mail, MapPin, MessageCircle, MinusCircle, Users, XCircle } from "lucide-react";
 import { db, schema } from "@/lib/db";
 import type { AgentStep } from "@/lib/db/schema";
@@ -61,12 +62,14 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   }));
 
   const DC = schema.discoveredCompanies;
-  const found = briefIds.length ? await db.select().from(DC).where(inArray(DC.briefId, briefIds)).orderBy(sql`${DC.distanceKm} is null`, asc(DC.distanceKm), ...(guest ? [asc(DC.firstDiscoveredAt)] : [desc(DC.lastSeenAt)])).limit(guest ? PREVIEW.total : 40) : [];
-  const people = briefIds.length ? await db.select({ c: schema.contacts, l: DC }).from(schema.contacts).innerJoin(DC, eq(DC.id, schema.contacts.discoveredCompanyId)).where(inArray(DC.briefId, briefIds)).limit(40) : [];
+  // An account sees only what the latest search found for the first time; earlier finds stay under Companies.
+  const newOnly = !guest && last ? gte(DC.firstDiscoveredAt, last.createdAt) : undefined;
+  const found = briefIds.length ? await db.select().from(DC).where(and(inArray(DC.briefId, briefIds), newOnly)).orderBy(sql`${DC.distanceKm} is null`, asc(DC.distanceKm), ...(guest ? [asc(DC.firstDiscoveredAt)] : [desc(DC.lastSeenAt)])).limit(guest ? PREVIEW.total : 40) : [];
+  const people = briefIds.length ? await db.select({ c: schema.contacts, l: DC }).from(schema.contacts).innerJoin(DC, eq(DC.id, schema.contacts.discoveredCompanyId)).where(and(inArray(DC.briefId, briefIds), newOnly)).limit(40) : [];
   const CL = schema.campaignLeads;
   const drafts = campaignIds.length ? await db.select({ cl: CL, c: schema.contacts, l: DC }).from(CL)
     .innerJoin(schema.contacts, eq(schema.contacts.id, CL.contactId)).innerJoin(DC, eq(DC.id, schema.contacts.discoveredCompanyId))
-    .where(inArray(CL.campaignId, campaignIds)).limit(20) : [];
+    .where(and(inArray(CL.campaignId, campaignIds), newOnly)).limit(20) : [];
   const seqs = drafts.length ? await db.select().from(schema.emailSequences).where(and(inArray(schema.emailSequences.campaignLeadId, drafts.map((d) => d.cl.id)), eq(schema.emailSequences.step, 0))) : [];
   const seqOf = new Map(seqs.map((s) => [s.campaignLeadId, s]));
   // What the searches are doing right now, newest first, so a long step never looks frozen.
@@ -171,13 +174,13 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                   {/* The other settings of the last search are kept. */}
                   <input type="hidden" name="industry" value={last?.input.industry ?? ""} />
                   <input type="hidden" name="bookingUrl" value={profile?.bookingUrl || last?.input.bookingUrl || ""} />
-                  <label className="text-sm"><span className="mb-1 block text-muted">Search for customers in</span>
-                    <select name="country" required defaultValue={COUNTRIES.includes(last?.input.location ?? "") ? last!.input.location : ""} className="h-10 w-64 max-w-full rounded-lg border border-line bg-raised px-3">
-                      <option value="" disabled>Choose a country</option>
+                  <label className="text-sm"><span className="mb-1 block text-muted">Country (optional)</span>
+                    <select name="country" defaultValue={COUNTRIES.includes(last?.input.location ?? "") ? last!.input.location : ""} className="h-10 w-64 max-w-full rounded-lg border border-line bg-raised px-3">
+                      <option value="">Near me first (any country)</option>
                       {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </label>
-                  <Submit disabled={running}>{running ? "Searching…" : "Search this country"}</Submit>
+                  <Submit disabled={running}>{running ? "Searching…" : "Find new customers"}</Submit>
                 </form>
               ))}
               {s.key === "prospects" && running && s.status !== "pending" && (
@@ -195,6 +198,19 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
               {s.status === "done" && LINK[s.key] && <a href={LINK[s.key]![0]} className="mt-3 inline-block text-sm text-accent hover:underline">{LINK[s.key]![1]} →</a>}
             </Card>
           ))}
+
+          {!guest && !running && last?.status === "done" && found.length === 0 && (
+            <Card className="order-first p-5">
+              <h2 className="text-base font-semibold">No new customers left for these keywords</h2>
+              <p className="mt-1 text-sm text-muted">Every business the sources returned is already in your list. Try a different keyword or kind of business. Earlier finds are under <Link className="text-accent underline" href="/app/leads">Leads</Link>.</p>
+              <form action={runPipeline} className="mt-4 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="bookingUrl" value={profile?.bookingUrl || last.input.bookingUrl || ""} />
+                <input type="hidden" name="location" value={last.input.location ?? ""} />
+                <label className="text-sm"><span className="mb-1 block text-muted">New keyword or business type</span><input name="industry" required maxLength={80} placeholder="dental clinic" className="h-10 w-64 max-w-full rounded-lg border border-line bg-raised px-3" /></label>
+                <Submit>Search again</Submit>
+              </form>
+            </Card>
+          )}
 
           {/* Results: Companies, People, Emails */}
           {(found.length > 0 || people.length > 0 || drafts.length > 0) && ((): React.ReactNode => { const phones = whatsappDrafts; return (

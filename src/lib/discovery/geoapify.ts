@@ -23,7 +23,7 @@ type Feature = { properties: { name?: string; place_id?: string; lat?: number; l
  * Businesses from Geoapify Places around the place asked for (radius 40 km, then 150 km, then 400 km for the surrounding state).
  * Needs GEOAPIFY_API_KEY. Without it this throws, and the caller says so.
  */
-export async function geoapifyLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>): Promise<Candidate[]> {
+export async function geoapifyLadder(industry: string, location: string, limit: number, note: (s: string) => Promise<unknown>, known: ReadonlySet<string> = new Set()): Promise<Candidate[]> {
   if (!features.geoapify()) throw new Error("No Geoapify key");
   const cats = geoapifyCategories(industry);
   if (!cats.length) throw new Error(`No Geoapify category known for "${industry}"`);
@@ -33,15 +33,16 @@ export async function geoapifyLadder(industry: string, location: string, limit: 
   const seen = new Set<string>();
   for (const radius of [40_000, 150_000, 400_000]) {
     if (out.length >= limit) break;
-    try {
-      const url = `https://api.geoapify.com/v2/places?${new URLSearchParams({ categories: cats.join(","), filter: `circle:${o.lon},${o.lat},${radius}`, bias: `proximity:${o.lon},${o.lat}`, limit: String(Math.min(60, limit)), apiKey: env.GEOAPIFY_API_KEY as string })}`;
+    // Someone who has searched before is paged past what they already have, so each run reaches further out.
+    for (let offset = 0; offset <= (known.size ? 200 : 0) && out.length < limit; offset += 100) try {
+      const url = `https://api.geoapify.com/v2/places?${new URLSearchParams({ categories: cats.join(","), filter: `circle:${o.lon},${o.lat},${radius}`, bias: `proximity:${o.lon},${o.lat}`, limit: String(known.size ? 100 : Math.min(60, limit)), offset: String(offset), apiKey: env.GEOAPIFY_API_KEY as string })}`;
       const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
       if (!res.ok) throw new Error(`Geoapify ${res.status}`);
       const j = (await res.json()) as { features?: Feature[] };
       let n = 0;
       for (const f of j.features ?? []) {
         const p = f.properties;
-        if (!p.name || !p.place_id || seen.has(p.place_id) || out.length >= limit) continue;
+        if (!p.name || !p.place_id || seen.has(p.place_id) || known.has(`geoapify/${p.place_id}`) || out.length >= limit) continue;
         const raw = p.datasource?.raw ?? {};
         const website = p.website ?? p.contact?.website ?? raw.website ?? null;
         const phone = p.contact?.phone ?? raw.phone ?? null;
