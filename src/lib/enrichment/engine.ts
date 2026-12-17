@@ -102,6 +102,8 @@ const aiSchema = z.object({
 /** Pick up to two decision-makers and score fit. AI when available, heuristics otherwise. */
 export async function enrichContacts(opts: {
   snap: SiteSnapshot; companyName: string; sellerContext: string; signals: string[]; maxContacts?: number;
+  /** Skip the AI read (demo previews): the free models are often rate-limited and each failure costs a minute or more. */
+  quick?: boolean;
 }): Promise<FoundContact[]> {
   const max = opts.maxContacts ?? 2;
   const heur = extractPeopleHeuristic(opts.snap);
@@ -113,7 +115,7 @@ export async function enrichContacts(opts: {
   };
   const fallback = () => heur.slice(0, max).map((c) => { const s = score(c); return { ...c, fitScore: s.fit, fitReasoning: s.why, generatedBy: "heuristic" as const }; });
 
-  if (!aiEnabled() || !opts.snap.home) return fallback();
+  if (opts.quick || !aiEnabled() || !opts.snap.home) return fallback();
   const text = [...opts.snap.pages, opts.snap.home].map((p) => cheerio.load(p.html)("body").text().replace(/\s+/g, " ").slice(0, 2500)).join("\n---\n");
   try {
     const { data } = await generateJson({

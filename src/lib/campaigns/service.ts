@@ -1,3 +1,4 @@
+import { tierOf } from "@/lib/billing/access";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { activity, audit } from "@/lib/core/log";
@@ -49,7 +50,7 @@ async function copyContext(ws: string, campaignId: string, contactId: string) {
 
 export async function generateCopyFor(ws: string, campaignId: string, contactId: string) {
   const { campaign, contact, lead, seller, profile, brief, signals } = await copyContext(ws, campaignId, contactId);
-  return writeSequence({
+  return writeSequence({ quick: (await tierOf(ws)) === "demo",
     seller: { name: seller.name, website: seller.website, description: profile.description, products: profile.productsServices, usps: profile.uniqueSellingPropositions, painPoints: profile.painPoints, senderName: profile.senderName },
     lead: { name: lead.name, website: lead.website, industry: lead.industry, city: lead.city },
     contact: { firstName: contact.firstName, title: contact.title, bio: contact.bio, expertise: contact.expertise },

@@ -11,6 +11,8 @@ export type CopyInput = {
   cta: string;
   delays: number[];
   isDemo?: boolean;
+  /** Use the template instead of AI (demo previews). */
+  quick?: boolean;
 };
 export type Step = { step: number; subject: string; body: string; delayDays: number };
 export type CopyResult = { steps: Step[]; generatedBy: "ai" | "demo"; model?: string };
@@ -28,7 +30,7 @@ const SYSTEM = `You write cold outreach emails for a B2B seller. Rules:
 
 export async function writeSequence(input: CopyInput): Promise<CopyResult> {
   const delays = [0, input.delays[1] ?? 3, input.delays[2] ?? 5];
-  if (aiEnabled() && !input.isDemo) {
+  if (aiEnabled() && !input.isDemo && !input.quick) {
     try {
       const { data, model } = await generateJson({
         name: "email_sequence", system: SYSTEM, temperature: 0.6, schema: aiSchema,

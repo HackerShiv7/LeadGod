@@ -237,23 +237,23 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       await setSearch({ detail: `${done} of ${searchable.length} audiences searched`, data: { segments: results, provider } });
     }).catch((e) => console.error("[pipeline] search", (e as Error).message));
     if (isGuest) {
-      // Demo: move on once 30 companies are analysed AND at least 10 emails and 10 phone numbers are found (the number of companies can be anything).
+      // Demo: move on as soon as there are 10 checked companies with 10 emails. After a minute, 10 checked companies are enough; after
+      // two and a half minutes it moves on with what it has. The remaining websites keep being read in the background.
       const started = Date.now();
-      // After 2 minutes the 10-phone minimum is dropped (10 emails and 30 companies are still needed); after 4 minutes the demo moves on with what it has.
       const enough = async () => {
-        if (Date.now() - started > 240_000) return true;
+        if (Date.now() - started > 150_000) return true;
         const ids = results.map((x) => x.briefId);
         if (!ids.length) return false;
         const DC = schema.discoveredCompanies;
-        const [c] = await db.select({ n: sql<number>`count(*)`, ph: sql<number>`coalesce(sum(case when ${DC.phone} is not null and ${DC.phone} != '' then 1 else 0 end),0)` }).from(DC).where(and(inArray(DC.briefId, ids), sql`${DC.analyzedAt} is not null`));
+        const [c] = await db.select({ n: sql<number>`count(*)` }).from(DC).where(and(inArray(DC.briefId, ids), sql`${DC.analyzedAt} is not null`));
         const [e] = await db.select({ n: sql<number>`count(*)` }).from(schema.contacts).innerJoin(DC, sql`${DC.id} = ${schema.contacts.discoveredCompanyId}`).where(and(inArray(DC.briefId, ids), sql`${schema.contacts.email} is not null`));
-        return Number(c.n) >= PREVIEW.total && Number(e.n) >= 10 && (Number(c.ph) >= 10 || Date.now() - started > 120_000);
+        return Number(c.n) >= PREVIEW.open && (Number(e.n) >= 10 || Date.now() - started > 60_000);
       };
       const ready = (async () => { for (let t = 0; t < 100; t++) { await new Promise((r) => setTimeout(r, 3000)); if (await enough()) return; } })();
       await Promise.race([searchAll, ready]);
       advanced = true;
       // The first pass ended but there are still fewer than 10 emails or phones: widen the free map search a little, a few times at most.
-      for (let round = 0; round < 3 && !(await enough()); round++) {
+      for (let round = 0; round < 3 && results.reduce((n, x) => n + x.found, 0) < PREVIEW.open && !(await enough()); round++) {
         await Promise.race([searchAll.catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
         for (const x of results) {
           try {
@@ -326,9 +326,9 @@ export async function runAgentPipeline(runId: string, attempt = 0): Promise<void
       x.campaignId = camp.id; x.drafted = n; drafted += n;
     }
     await set(5, {
-      status: drafted ? "done" : "skipped", by: drafted ? (aiEnabled() ? "ai" : "heuristic") : undefined, data: { segments: results },
+      status: drafted ? "done" : "skipped", by: drafted ? (aiEnabled() && !isGuest ? "ai" : "heuristic") : undefined, data: { segments: results },
       detail: drafted ? `${drafted} draft sequence(s) ready across ${results.filter((x) => x.drafted).length} campaign(s). Drafts for RISKY addresses cannot be sent unless the campaign opts in; INVALID ones are never drafted. Nothing is sent until you click "Create and Start Campaign".` : "No prospect has a VERIFIED or RISKY email yet, so no emails were drafted. Check People and Email Verification.",
-      items: drafted && !aiEnabled() ? ["No AI key set: these are plain templates built only from facts on file. Add OPENAI_API_KEY for fully personalised copy."] : [],
+      items: drafted && isGuest ? ["Demo drafts are plain templates built only from facts on file. A free account gets AI-written emails."] : drafted && !aiEnabled() ? ["No AI key set: these are plain templates built only from facts on file. Add OPENAI_API_KEY for fully personalised copy."] : [],
     });
 
     // Large background searches are for signed-up users with prepaid balance only. Demo visitors never use them.

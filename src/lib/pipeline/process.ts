@@ -89,8 +89,9 @@ export async function processLead(leadId: string) {
     if (nums[0]) { await db.update(schema.discoveredCompanies).set({ phone: `+${nums[0]}` }).where(eq(schema.discoveredCompanies.id, leadId)); lead = { ...lead, phone: `+${nums[0]}` }; }
   }
 
+  const quick = (await tierOf(ws)) === "demo";
   const found = await enrichContacts({
-    snap, companyName: lead.name, signals: signals.map((s) => s.name),
+    quick, snap, companyName: lead.name, signals: signals.map((s) => s.name),
     sellerContext: `${seller.name}: ${profile?.productsServices ?? ""}. ICP: ${profile?.idealCustomerProfile ?? ""}`,
   });
 
@@ -117,7 +118,7 @@ export async function processLead(leadId: string) {
       finder = await findEmail({ domain: emailDomain, firstName: c.firstName, lastName: c.lastName, fullName: c.fullName });
       if (finder) { email = finder.email; src = finder.note; await recordUsage(ws, finder.provider, "email_lookup", 0, 1, leadId); }
     }
-    const linkedin = await findLinkedIn(c.fullName, lead.name);
+    const linkedin = quick ? null : await findLinkedIn(c.fullName, lead.name);
     if (linkedin && !c.links.includes(linkedin.url)) c.links = [...c.links, linkedin.url];
     if (!email && emailDomain) {
       const p = pattern ?? "first";
