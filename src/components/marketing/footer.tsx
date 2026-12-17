@@ -6,7 +6,7 @@ const cols = [
   ["Product", [["Discovery", "#features"], ["Signals", "#features"], ["Outreach", "#features"], ["Autopilot", "#autopilot"], ["Analytics", "#analytics"]]],
   ["Resources", [["How it works", "#how"], ["Pricing", "#pricing"], ["FAQ", "#faq"]]],
   ["Account", [["Sign in", LINK_SIGN_IN], ["Get started", LINK_SIGN_UP]]],
-  ["Legal", [["Terms and Conditions", "/terms"], ["Payment Terms", "/payment-terms"], ["Contact", "/contact"]]],
+  ["Legal", [["Terms and Conditions", "/terms"], ["Payment Terms", "/payment-terms"], ["Privacy Policy", "/privacy"], ["Contact", "/contact"]]],
 ] as const;
 
 export function Footer({ name }: { name: string }) {

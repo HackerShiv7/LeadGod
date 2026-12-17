@@ -40,6 +40,9 @@ export async function GET(req: Request) {
   if (existing) {
     const [m] = await db.select().from(schema.memberships).where(eq(schema.memberships.userId, existing.id)).limit(1);
     if (!m) return back("This account has no workspace.");
+    // Email sign-up does not prove who owns an address, Google does. Drop any earlier password and sessions, so someone who registered this address first cannot stay in.
+    await db.update(schema.users).set({ passwordHash: await hashPassword(randomToken(24)) }).where(eq(schema.users.id, existing.id));
+    await db.delete(schema.sessions).where(eq(schema.sessions.userId, existing.id));
     await createSession(existing.id, m.workspaceId);
     return NextResponse.redirect(`${env.APP_URL}${pay ? "/app/billing" : "/app"}`);
   }

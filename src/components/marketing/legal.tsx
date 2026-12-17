@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 /** Where payment, refund and grievance requests go. Change it here and every legal page follows. */
-export const LEGAL_CONTACT_EMAIL = "seller+439b50e541ab4fd4b70e9475a88a4f56@instamojo.com";
-export const LEGAL_UPDATED = "14 December 2026";
+export const LEGAL_CONTACT_EMAIL = "ceo@hackoversecurity.org";
+export const LEGAL_UPDATED = "17 December 2026";
 
 export type LegalSection = { title: string; body: (string | string[])[] };
 
@@ -24,7 +24,7 @@ export function LegalPage({ title, intro, sections }: { title: string; intro?: s
           <div className="leading-relaxed">{s.body.map(render)}</div>
         </section>
       ))}
-      <p className="mt-12 border-t border-ink/10 pt-6 text-sm text-ink-3">Questions about these terms: <a className="text-brand underline" href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a></p>
+      <p className="mt-12 border-t border-ink/10 pt-6 text-sm text-ink-3">Questions about this page: <a className="text-brand underline" href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a></p>
     </article>
   );
 }

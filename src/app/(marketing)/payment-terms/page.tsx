@@ -1,24 +1,16 @@
 import type { Metadata } from "next";
 import { LegalPage, LEGAL_CONTACT_EMAIL, type LegalSection } from "@/components/marketing/legal";
 
-export const metadata: Metadata = { title: "Payment Terms" };
+export const metadata: Metadata = { title: "Payment Terms and No Refund Policy" };
 
 const sections: LegalSection[] = [
-  { title: "Completing a Transaction", body: ["When you complete a Transaction, you enter into a legally binding and enforceable agreement with us to buy the product or service."] },
-  { title: "Cancellation", body: [
-    "After that point, you may cancel the Transaction only if the Platform specifically provides for it. In that case, the cancellation is subject to the terms stated on the Platform.",
-    "We keep the discretion to approve any cancellation request, and we may ask for additional details before we approve it.",
-  ] },
-  { title: "Replacement, return and refund", body: [
-    "Once you have received the product or service, the only case in which you can ask for a replacement, or for a return and a refund, is where the product or service does not match the description on the Platform.",
-    "A refund request must be submitted within three days of the date of the Transaction, or within the number of days stated on the Platform, which will never be less than three days.",
-  ] },
-  { title: "How to request a refund", body: [
-    `You can claim a refund for a purchase by contacting us at ${LEGAL_CONTACT_EMAIL}. Please give a clear and specific reason for the request, name the exact terms that you believe were violated, and include any proof that is needed.`,
-    "We decide whether a refund is given, and we may ask for additional details before we approve a request.",
-  ] },
+  { title: "No refunds", body: ["All payments to LeadGod are final. Once paid, money is not returned. We do not give refunds, returns or cancellations, in full or in part, including for unused balance, unused time, a closed or suspended account, or results that did not meet your expectations.", "Please try the free demo before you pay."] },
+  { title: "How payment works", body: ["You add money to a prepaid balance through our payment gateway (UPI, card or net banking). Your card, UPI and bank details are entered on the gateway's page and are not stored by us.", "The minimum and maximum top-up are shown before you pay. Each email or WhatsApp message sent is charged from the balance at the price on your Balance page. Rehearsal (dry-run) sends are free. Prices may change for later messages."] },
+  { title: "Balance", body: ["The balance can only be used to send messages on LeadGod. It cannot be withdrawn, exchanged for cash or transferred.", "If a message fails to send and we had charged for it, the charge is put back into your balance."] },
+  { title: "Money debited but balance not updated", body: [`Confirmation can take a few minutes. If your money was debited and your balance has not changed, write to ${LEGAL_CONTACT_EMAIL} with the order ID and proof of payment. Once the gateway confirms we received it, we add it to your balance.`] },
+  { title: "Your legal rights", body: ["Nothing here takes away a right that the law gives you and that cannot be waived."] },
 ];
 
 export default function PaymentTermsPage() {
-  return <LegalPage title="Payment Terms" sections={sections} />;
+  return <LegalPage title="Payment Terms and No Refund Policy" sections={sections} />;
 }

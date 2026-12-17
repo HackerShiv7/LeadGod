@@ -215,7 +215,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           {/* Results: Companies, People, Emails */}
           {(found.length > 0 || people.length > 0 || drafts.length > 0) && ((): React.ReactNode => { const phones = whatsappDrafts; return (
             <Card id="results" className={cn("scroll-mt-4", !running && "order-first")}>
-              <div className="flex gap-1 border-b border-line p-2">
+              <div className="flex flex-wrap gap-1 border-b border-line p-2">
                 {([["companies", "Companies", Building2, found.length], ["people", "People", Users, people.length], ["emails", "Emails", Mail, drafts.length], ["phones", "WhatsApp", MessageCircle, phones.length]] as const).map(([k, label, I, n]) => (
                   <a key={k} href={tabHref(k)} className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm", tab === k ? "bg-raised font-medium" : "text-muted hover:bg-raised/60")}><I className="h-4 w-4" />{label}<span className="text-xs text-muted">{n}</span></a>
                 ))}

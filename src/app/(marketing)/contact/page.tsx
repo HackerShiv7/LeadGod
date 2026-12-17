@@ -19,7 +19,7 @@ export default function ContactPage() {
           <a className="text-brand underline" href={`mailto:${OWNER.email}`}>{OWNER.email}</a>
         </p>
       </section>
-      <p className="mt-8 text-sm text-ink-3">For payment or refund questions, see our <a className="text-brand underline" href="/payment-terms">Payment Terms</a>. For the rules of using the service, see the <a className="text-brand underline" href="/terms">Terms and Conditions</a>.</p>
+      <p className="mt-8 text-sm text-ink-3">For payment or refund questions, see our <a className="text-brand underline" href="/payment-terms">Payment Terms</a>. For the rules of using the service, see the <a className="text-brand underline" href="/terms">Terms and Conditions</a> and <a className="text-brand underline" href="/privacy">Privacy Policy</a>.</p>
     </article>
   );
 }
