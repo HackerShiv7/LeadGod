@@ -56,7 +56,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
                 <Field label="Amount (₹)" hint="Minimum ₹2,000, maximum ₹50,000"><Input name="amount" type="number" min={2000} max={50000} step={1} defaultValue={2000} required /></Field>
                 <Field label="Your mobile number" hint={features.razorpay() ? "Optional" : "Required by the payment gateway"}><Input name="phone" inputMode="numeric" placeholder="98765 43210" required={!features.razorpay()} /></Field>
                 <div className="flex items-end"><Submit disabled={!on}>Add money</Submit></div>
-                <p className="text-xs text-muted md:col-span-3">Payments are final and not refunded. <a className="underline" href="/payment-terms" target="_blank">Payment Terms</a></p>
+                <p className="text-xs text-muted md:col-span-3">Refunds are reviewed by our team. <a className="underline" href="/payment-terms" target="_blank">Refund policy</a></p>
               </form>
             )}
           </div>
