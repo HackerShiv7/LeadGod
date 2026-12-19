@@ -53,7 +53,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
               <div className="flex items-center gap-3 text-sm text-muted"><Lock className="h-4 w-4" /> Sign up to add money. <Link className="text-accent underline" href="/sign-up?claim=1&pay=1">Create your account</Link></div>
             ) : (
               <form action={startTopup} className="grid gap-4 md:grid-cols-3">
-                <Field label="Amount (₹)" hint="Minimum ₹2,000, maximum ₹50,000"><Input name="amount" type="number" min={2000} max={50000} step={1} defaultValue={2000} required /></Field>
+                <Field label="Amount (₹)" hint="₹2,000 is just a test amount and finishes fast. We suggest ₹5,000, ₹10,000 or above. Maximum ₹50,000."><Input name="amount" type="number" min={2000} max={50000} step={1} defaultValue={2000} required /></Field>
                 <Field label="Your mobile number" hint={features.razorpay() ? "Optional" : "Required by the payment gateway"}><Input name="phone" inputMode="numeric" placeholder="98765 43210" required={!features.razorpay()} /></Field>
                 <div className="flex items-end"><Submit disabled={!on}>Add money</Submit></div>
                 <p className="text-xs text-muted md:col-span-3">Refunds are reviewed by our team. <a className="underline" href="/payment-terms" target="_blank">Refund policy</a></p>

@@ -37,8 +37,9 @@ function PayForm({ guest }: { guest: boolean }) {
           <input id="pay-amount" {...bind("amount")} type="number" min={2000} max={50000} step={1} required inputMode="numeric" className="w-full bg-transparent py-2 text-3xl font-bold tabular-nums outline-none" />
         </div>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Quick amounts">
-          {[2000, 5000, 10000].map((n) => <button key={n} type="button" onClick={() => setV({ ...v, amount: String(n) })} aria-pressed={v.amount === String(n)} className={cn("rounded-full border px-3 py-1 text-xs font-medium", v.amount === String(n) ? "border-accent bg-accent text-white" : "border-line text-muted hover:border-accent")}>₹{n.toLocaleString("en-IN")}</button>)}
+          {[2000, 5000, 10000, 20000].map((n) => <button key={n} type="button" onClick={() => setV({ ...v, amount: String(n) })} aria-pressed={v.amount === String(n)} className={cn("rounded-full border px-3 py-1 text-xs font-medium", v.amount === String(n) ? "border-accent bg-accent text-white" : "border-line text-muted hover:border-accent")}>₹{n.toLocaleString("en-IN")}{n === 5000 && " · suggested"}</button>)}
         </div>
+        {Number(v.amount) < 5000 && <p role="status" className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm"><b>₹2,000 is just a test amount</b> and finishes fast. We suggest recharging with <button type="button" className="font-semibold text-accent underline" onClick={() => setV({ ...v, amount: "5000" })}>₹5,000</button>, <button type="button" className="font-semibold text-accent underline" onClick={() => setV({ ...v, amount: "10000" })}>₹10,000</button> or above, so your messages keep going.</p>}
         <p className="mt-2 text-xs text-muted">Minimum ₹2,000, maximum ₹50,000. You only pay for the messages you send.</p>
       </div>
       {guest && <>
