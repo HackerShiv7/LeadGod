@@ -72,8 +72,8 @@ export async function whatsappList(fd: FormData) {
     if (!(await batchPeople(ws, batch)).some((r) => r.lead.phone)) throw new Error("No phone numbers in this list.");
     if (await whatsappRunning(ws, batch)) throw new Error("This list is already being sent. Check the progress below.");
     if (billingOn() && (await balance(ws)) < priceOf("whatsapp")) throw new Error("Add money to your balance first.");
-    await enqueue("whatsapp.list", { batch, p1: str(fd, "p1"), p2: str(fd, "p2"), offset: 0 }, { workspaceId: ws, key: `walist:${batch}:0:${Date.now()}`, maxAttempts: 1 });
-    await audit(ws, { type: "user", id: session.user.id }, "list.whatsapp_started", null, { batch });
+    await enqueue("whatsapp.list", { batch, p1: str(fd, "p1"), p2: str(fd, "p2"), offset: 0, speed: str(fd, "speed") === "fast" ? "fast" : "careful" }, { workspaceId: ws, key: `walist:${batch}:0:${Date.now()}`, maxAttempts: 1 });
+    await audit(ws, { type: "user", id: session.user.id }, "list.whatsapp_started", null, { batch, speed: str(fd, "speed") === "fast" ? "fast" : "careful" });
     return { msg: "Sending started in the background. You can leave this page; progress shows below." };
   });
 }

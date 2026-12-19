@@ -4,7 +4,7 @@ import { enqueue } from "@/lib/jobs/queue";
 import { batchPeople } from "./batch";
 import { deliverWhatsApp } from "@/lib/whatsapp/bulk";
 
-const CHUNK = 40;
+const CHUNK = { careful: 30, fast: 200 };
 const live = (ws: string, batch: string) => and(eq(schema.scheduledJobs.workspaceId, ws), eq(schema.scheduledJobs.type, "whatsapp.list"), inArray(schema.scheduledJobs.status, ["pending", "running"]), sql`json_extract(${schema.scheduledJobs.payload}, '$.batch') = ${batch}`);
 
 export async function whatsappRunning(ws: string, batch: string) {
@@ -13,12 +13,13 @@ export async function whatsappRunning(ws: string, batch: string) {
 }
 
 /** Sends one slice of the list, then queues the next slice. Short slices keep each job well inside the worker's lock time. */
-export async function runWhatsAppListChunk(ws: string, p: { batch: string; p1: string; p2: string; offset: number }) {
+export async function runWhatsAppListChunk(ws: string, p: { batch: string; p1: string; p2: string; offset: number; speed?: "careful" | "fast" }) {
   const phones = (await batchPeople(ws, p.batch)).filter((r) => r.lead.phone).map((r) => r.lead);
-  const slice = phones.slice(p.offset, p.offset + CHUNK);
+  const speed = p.speed === "fast" ? "fast" : "careful", size = CHUNK[speed];
+  const slice = phones.slice(p.offset, p.offset + size);
   if (!slice.length) return;
-  const out = await deliverWhatsApp({ ws, leads: slice, p1: p.p1, p2: p.p2, demo: "" });
-  const next = p.offset + CHUNK;
+  const out = await deliverWhatsApp({ ws, leads: slice, p1: p.p1, p2: p.p2, demo: "", speed });
+  const next = p.offset + size;
   if (!out.broke && next < phones.length) await enqueue("whatsapp.list", { ...p, offset: next }, { workspaceId: ws, key: `walist:${p.batch}:${next}:${Date.now()}`, maxAttempts: 1 });
 }
 

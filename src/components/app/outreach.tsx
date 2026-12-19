@@ -30,11 +30,21 @@ function PayForm({ guest }: { guest: boolean }) {
   return (
     <form action={action} className="space-y-3">
       <p className="text-sm font-semibold">{guest ? "Create your account and add money" : "Add money to your wallet"}</p>
+      <div className="rounded-xl border-2 border-accent bg-accent/10 p-4 shadow-[0_0_0_4px_rgba(124,92,255,0.12)]">
+        <label htmlFor="pay-amount" className="text-sm font-semibold">Amount to add</label>
+        <div className="mt-2 flex items-center gap-2 rounded-lg border border-accent/60 bg-surface px-3 focus-within:ring-2 focus-within:ring-accent">
+          <span className="text-2xl font-semibold text-accent">₹</span>
+          <input id="pay-amount" {...bind("amount")} type="number" min={2000} max={50000} step={1} required inputMode="numeric" className="w-full bg-transparent py-2 text-3xl font-bold tabular-nums outline-none" />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Quick amounts">
+          {[2000, 5000, 10000].map((n) => <button key={n} type="button" onClick={() => setV({ ...v, amount: String(n) })} aria-pressed={v.amount === String(n)} className={cn("rounded-full border px-3 py-1 text-xs font-medium", v.amount === String(n) ? "border-accent bg-accent text-white" : "border-line text-muted hover:border-accent")}>₹{n.toLocaleString("en-IN")}</button>)}
+        </div>
+        <p className="mt-2 text-xs text-muted">Minimum ₹2,000, maximum ₹50,000. You only pay for the messages you send.</p>
+      </div>
       {guest && <>
         <Field label="Email"><Input {...bind("email")} type="email" autoComplete="email" placeholder="you@company.com" required /></Field>
         <Field label="Password" hint="At least 8 characters. Already registered? Use your password."><Input {...bind("password")} type="password" autoComplete="new-password" minLength={8} required /></Field>
       </>}
-      <Field label="Amount (₹)" hint="Minimum ₹2,000, maximum ₹50,000"><Input {...bind("amount")} type="number" min={2000} max={50000} step={1} required /></Field>
       <Field label="Mobile number" hint="Optional"><Input {...bind("phone")} inputMode="numeric" autoComplete="tel" placeholder="98765 43210" /></Field>
       {state?.error && <p role="alert" className="rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{state.error}</p>}
       <p className="text-xs text-muted">Refunds are reviewed by our team under the refund policy. By paying you accept the <a className="underline" href="/terms" target="_blank">Terms</a>, <a className="underline" href="/payment-terms" target="_blank">Payment Terms</a> and <a className="underline" href="/privacy" target="_blank">Privacy Policy</a>.</p>
