@@ -34,8 +34,8 @@ describe("list upload", () => {
   it("refuses wrong file types, empty files and oversized lists", async () => {
     await expect(parseListFile({ name: "x.pdf", bytes: Buffer.from("x") })).rejects.toThrow("Excel");
     await expect(parseListFile({ name: "x.csv", bytes: Buffer.from("Name,Email\nA,bad\n") })).rejects.toThrow("No valid");
-    const big = "Name,Email\n" + Array.from({ length: 301 }, (_, i) => `P${i},p${i}@example.com`).join("\n");
-    await expect(parseListFile({ name: "x.csv", bytes: Buffer.from(big) })).rejects.toThrow("up to 300");
+    const big = "Name,Email\n" + Array.from({ length: 2001 }, (_, i) => `P${i},p${i}@example.com`).join("\n");
+    await expect(parseListFile({ name: "x.csv", bytes: Buffer.from(big) })).rejects.toThrow("up to 2000");
   });
   it("keeps typed text safe and fills names", () => {
     expect(personalise("Hi {name}, {full_name}", "Asha Rao")).toBe("Hi Asha, Asha Rao");

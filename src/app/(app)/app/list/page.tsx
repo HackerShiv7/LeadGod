@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { balance, billingOn, priceOf, rupees } from "@/lib/billing/wallet";
 import { canHaveWhatsApp, prettyPhone, toE164 } from "@/lib/whatsapp/phone";
 import { batchPeople, validBatch } from "@/lib/lists/batch";
+import { whatsappProgress } from "@/lib/lists/whatsapp-job";
 import { emailList, importList, whatsappList } from "../actions/list";
 
 const tone = (s: string) => (s === "VERIFIED" ? "text-ok" : s === "INVALID" ? "text-bad" : "text-muted");
@@ -45,13 +46,14 @@ export default async function MyList({ searchParams }: { searchParams: Promise<F
   const unconfirmed = withEmail.filter((p) => ["RISKY", "GUESS"].includes(p.contact!.emailStatus)).length;
   const mobiles = people.filter((p) => { const e = p.lead.phone ? toE164(p.lead.phone) : null; return e && canHaveWhatsApp(e); }).length;
   const bal = await balance(ws), on = billingOn();
+  const wa = batch ? await whatsappProgress(ws, batch) : null;
 
   return (
     <>
       <PageHeader title="Send to my list" description="Upload your own contacts, write one message, and send it to everyone by email and WhatsApp." />
       <Flash {...q} />
       <Card>
-        <CardHeader title="1. Upload your list" description="An Excel (.xlsx) or CSV file with columns named Name, Email and Phone. Up to 300 people." />
+        <CardHeader title="1. Upload your list" description="An Excel (.xlsx) or CSV file with columns named Name, Email and Phone. Up to 2,000 people." />
         <form action={importList} className="grid gap-4 p-5 md:grid-cols-2">
           <Field label="File"><Input name="file" type="file" accept=".xlsx,.csv,.txt" required /></Field>
           <label className="flex items-start gap-2 self-end text-sm"><input type="checkbox" name="permission" value="yes" className="mt-1 h-4 w-4" required /> I have permission to contact these people, and I will honour any request to stop.</label>
@@ -102,7 +104,8 @@ export default async function MyList({ searchParams }: { searchParams: Promise<F
                 <Field label="Template text 2" hint="Fills {{2}} if your template has one."><Input name="p2" maxLength={300} /></Field>
                 <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" value="yes" className="mt-1 h-4 w-4" required /> These people may be messaged on WhatsApp.</label>
                 <p className="text-xs text-muted">{acct ? `Sends from ${acct.displayNumber || acct.phoneNumberId}.` : <>Connect your WhatsApp number first on the <Link className="text-accent underline" href="/app/whatsapp">WhatsApp page</Link>.</>} Landlines and numbers messaged in the last 30 days are skipped. {on && <>Each message costs {rupees(priceOf("whatsapp"))}; balance {rupees(bal)}.</>}</p>
-                <div><Submit disabled={!acct || !mobiles}>Send WhatsApp to {mobiles} people</Submit></div>
+                {wa && (wa.running || wa.sent + wa.failed > 0) && <p className="rounded-lg border border-line bg-raised p-3 text-sm">{wa.running && <meta httpEquiv="refresh" content="10" />}{wa.running ? "Sending… " : "Done. "}<b>{wa.sent}</b> sent{wa.failed ? <>, <b>{wa.failed}</b> failed (refunded)</> : null} of {mobiles} mobiles.</p>}
+                <div><Submit disabled={!acct || !mobiles || !!wa?.running}>Send WhatsApp to {mobiles} people</Submit></div>
               </form>
             </Card>
           </div>

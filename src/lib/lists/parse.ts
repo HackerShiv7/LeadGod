@@ -1,6 +1,6 @@
 import { toE164 } from "@/lib/whatsapp/phone";
 
-export const MAX_PEOPLE = 300;
+export const MAX_PEOPLE = 2000;
 export type Person = { name: string; email: string | null; phone: string | null };
 export type Parsed = { people: Person[]; skipped: { row: number; why: string }[] };
 

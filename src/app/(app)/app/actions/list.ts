@@ -1,6 +1,6 @@
 "use server";
 import { after } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { run, str } from "@/lib/app/action-utils";
 import { requireAccount } from "@/lib/auth/session";
@@ -9,7 +9,9 @@ import { rateLimit } from "@/lib/auth/rate-limit";
 import { parseListFile, personalise } from "@/lib/lists/parse";
 import { batchPeople, saveBatch, validBatch, verifyBatch } from "@/lib/lists/batch";
 import { isSuppressed } from "@/lib/campaigns/service";
-import { deliverWhatsApp } from "@/lib/whatsapp/bulk";
+import { enqueue } from "@/lib/jobs/queue";
+import { whatsappRunning } from "@/lib/lists/whatsapp-job";
+import { balance, billingOn, priceOf } from "@/lib/billing/wallet";
 
 const BACK = "/app/list";
 const MAX_BYTES = 1_000_000;
@@ -65,13 +67,13 @@ export async function whatsappList(fd: FormData) {
     if (!validBatch(batch)) throw new Error("List not found.");
     if (str(fd, "consent") !== "yes") throw new Error("Tick the box to confirm these people may be messaged on WhatsApp.");
     if (!rateLimit(`wasend:${ws}`, 100, 60 * 60_000)) throw new Error("Hourly WhatsApp limit reached. Try again later.");
-    const ids = (await batchPeople(ws, batch)).filter((r) => r.lead.phone).map((r) => r.lead.id);
-    if (!ids.length) throw new Error("No phone numbers in this list.");
-    const leads = await db.select().from(schema.discoveredCompanies).where(and(inArray(schema.discoveredCompanies.id, ids), eq(schema.discoveredCompanies.workspaceId, ws)));
-    const out = await deliverWhatsApp({ ws, leads, p1: str(fd, "p1"), p2: str(fd, "p2"), demo: "" });
-    await audit(ws, { type: "user", id: session.user.id }, "list.whatsapp_sent", null, { batch, sent: out.sent, failed: out.failed, skipped: out.skipped });
-    const parts = [`${out.sent} sent`, out.skipped ? `${out.skipped} skipped (landline, or messaged in the last 30 days)` : "", out.failed ? `${out.failed} failed (refunded)` : ""].filter(Boolean).join(", ");
-    if (out.broke) throw new Error(`Balance ran out. ${parts}. Add money and send again; people already messaged are skipped.`);
-    return { msg: `${parts}.` };
+    const [acct] = await db.select({ id: schema.whatsappAccounts.workspaceId }).from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.workspaceId, ws));
+    if (!acct) throw new Error("Connect your WhatsApp Business number first.");
+    if (!(await batchPeople(ws, batch)).some((r) => r.lead.phone)) throw new Error("No phone numbers in this list.");
+    if (await whatsappRunning(ws, batch)) throw new Error("This list is already being sent. Check the progress below.");
+    if (billingOn() && (await balance(ws)) < priceOf("whatsapp")) throw new Error("Add money to your balance first.");
+    await enqueue("whatsapp.list", { batch, p1: str(fd, "p1"), p2: str(fd, "p2"), offset: 0 }, { workspaceId: ws, key: `walist:${batch}:0:${Date.now()}`, maxAttempts: 1 });
+    await audit(ws, { type: "user", id: session.user.id }, "list.whatsapp_started", null, { batch });
+    return { msg: "Sending started in the background. You can leave this page; progress shows below." };
   });
 }

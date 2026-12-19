@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import { enqueue, type JobType } from "./queue";
 import { executeJob, createDiscoveryJob } from "@/lib/discovery/run";
 import { deepenPaid } from "@/lib/research/deepen";
+import { runWhatsAppListChunk } from "@/lib/lists/whatsapp-job";
 import { sendTick } from "@/lib/sending/queue";
 import { syncAccount } from "@/lib/replies/sync";
 import { runAutopilot } from "@/lib/automation/autopilot";
@@ -17,6 +18,7 @@ export async function handleJob(job: Job) {
   switch (job.type as JobType) {
     case "discovery.run": await executeJob(p.jobId); return;
     case "guest.deepen": if (job.workspaceId) await deepenPaid(job.workspaceId, p.companyId); return;
+    case "whatsapp.list": if (job.workspaceId) await runWhatsAppListChunk(job.workspaceId, p as never); return;
     case "send.tick": await sendTick(); return;
     case "replies.sync": {
       const accts = await db.select().from(schema.emailAccounts).where(and(eq(schema.emailAccounts.status, "active"), inArray(schema.emailAccounts.provider, ["gmail", "microsoft", "smtp"])));

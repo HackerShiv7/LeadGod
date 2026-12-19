@@ -11,7 +11,8 @@ export type JobType =
   | "digest.global"
   | "briefs.queue_sweep"
   | "exploration.run"
-  | "guest.deepen";
+  | "guest.deepen"
+  | "whatsapp.list";
 
 /**
  * Enqueue a job. With an idempotency key, a second enqueue of the same key is a no-op,
