@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Bot, BarChart3, Building2, Compass, FileText, Fingerprint, Inbox, LayoutDashboard, ListChecks, Mail, MailCheck, Megaphone, MessageCircle, Plug, Wallet, Radar, Send, Settings, UserSearch, Users, Zap } from "lucide-react";
+import { FileSpreadsheet, Activity, Bot, BarChart3, Building2, Compass, FileText, Fingerprint, Inbox, LayoutDashboard, ListChecks, Mail, MailCheck, Megaphone, MessageCircle, Plug, Wallet, Radar, Send, Settings, UserSearch, Users, Zap } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean };
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -22,6 +22,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/app/outbox", label: "Email Outbox", icon: Send },
     { href: "/app/conversations", label: "Conversations", icon: Inbox },
     { href: "/app/whatsapp", label: "WhatsApp", icon: MessageCircle },
+    { href: "/app/list", label: "Send to my list", icon: FileSpreadsheet },
   ]},
   { group: "Automation", items: [
     { href: "/app/autopilot", label: "Autopilot", icon: Zap },

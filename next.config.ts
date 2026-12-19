@@ -12,6 +12,7 @@ const CSP_BILLING = CSP.replace("script-src 'self' 'unsafe-inline'", `script-src
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@libsql/client", "libsql", "nodemailer", "imapflow"],
   poweredByHeader: false,
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   async headers() {
     return [
       {

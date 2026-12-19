@@ -33,6 +33,7 @@
     "nodemailer": "^10.6.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "^9.3.29",
     "recharts": "^3.11.3",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
